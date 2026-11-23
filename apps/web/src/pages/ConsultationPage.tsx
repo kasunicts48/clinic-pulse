@@ -1,0 +1,434 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  canFinalizeWithClinicalSafety,
+  ClinicalSafetyAlertBanner,
+} from '../components/consultation/ClinicalSafetyAlertBanner'
+import {
+  ConsultationWorkspace,
+  type ConsultationFormValues,
+} from '../components/consultation/ConsultationWorkspace'
+import { PediatricDoseHelper } from '../components/consultation/PediatricDoseHelper'
+import { PrescriptionBuilder } from '../components/consultation/PrescriptionBuilder'
+import { QuickPrescriptionActions } from '../components/consultation/QuickPrescriptionActions'
+import { ClinicalPrintModal } from '../components/print/ClinicalPrintModal'
+import { PatientHistoryDrawer } from '../components/queue/PatientHistoryDrawer'
+import { useConfirm } from '../hooks/useConfirm'
+import { getActiveTenantId } from '../services/authService'
+import {
+  applyPrescriptionTemplate,
+  getClinicProfile,
+  getLastPrescriptionForPatient,
+  getPrescriptionTemplates,
+  getTodayQueue,
+  saveConsultation,
+  updateQueueStatus,
+} from '../services/clinicService'
+import type { PrescriptionItem, QueueEntry } from '../types/clinic'
+import { matchClinicalSafetyAlerts } from '../utils/clinicalSafety'
+
+
+const EMPTY_FORM: ConsultationFormValues = {
+  chiefComplaint: '',
+  examinationNotes: '',
+  diagnosis: '',
+  advice: '',
+  followUpDate: '',
+}
+
+function pickActiveEntry(
+  entries: QueueEntry[],
+  preferredEntryId?: string | null,
+): QueueEntry | null {
+  if (preferredEntryId) {
+    const preferred = entries.find((entry) => entry.id === preferredEntryId)
+    if (preferred) {
+      return preferred
+    }
+  }
+  return (
+    entries.find((entry) => entry.status === 'IN_CONSULTATION') ??
+    entries.find((entry) => entry.status === 'WAITING') ??
+    entries[0] ??
+    null
+  )
+}
+
+export interface ConsultationPageProps {
+  preferredQueueEntryId?: string | null
+  onBackToQueue: () => void
+}
+
+export function ConsultationPage({
+  preferredQueueEntryId = null,
+  onBackToQueue,
+}: ConsultationPageProps) {
+  const confirm = useConfirm()
+  const queryClient = useQueryClient()
+  const TENANT_ID = getActiveTenantId()
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [form, setForm] = useState<ConsultationFormValues>(EMPTY_FORM)
+  const [prescriptionItems, setPrescriptionItems] = useState<PrescriptionItem[]>(
+    [],
+  )
+  const [safetyAcknowledged, setSafetyAcknowledged] = useState(false)
+  const [isPrintOpen, setIsPrintOpen] = useState(false)
+  const [statusMessage, setStatusMessage] = useState(
+    'Chart and prescribe — safety alerts block finalize until acknowledged.',
+  )
+  const [activeEntryId, setActiveEntryId] = useState<string | null>(
+    preferredQueueEntryId,
+  )
+
+  const clinicQuery = useQuery({
+    queryKey: ['clinic', TENANT_ID],
+    queryFn: () => getClinicProfile(TENANT_ID),
+  })
+
+  const queueQuery = useQuery({
+    queryKey: ['queue', TENANT_ID, 'today'],
+    queryFn: () => getTodayQueue(TENANT_ID),
+  })
+
+  const templatesQuery = useQuery({
+    queryKey: ['prescription-templates', TENANT_ID],
+    queryFn: () => getPrescriptionTemplates(TENANT_ID),
+  })
+
+  const entries = queueQuery.data ?? []
+  const activeEntry = useMemo(
+    () => pickActiveEntry(entries, activeEntryId ?? preferredQueueEntryId),
+    [entries, activeEntryId, preferredQueueEntryId],
+  )
+
+  const lastPrescriptionQuery = useQuery({
+    queryKey: [
+      'last-prescription',
+      TENANT_ID,
+      activeEntry?.patientId ?? 'none',
+    ],
+    queryFn: () =>
+      getLastPrescriptionForPatient(TENANT_ID, activeEntry!.patientId),
+    enabled: Boolean(activeEntry?.patientId),
+  })
+
+  const applyTemplateMutation = useMutation({
+    mutationFn: (templateId: string) =>
+      applyPrescriptionTemplate(TENANT_ID, templateId),
+    onSuccess: (applied) => {
+      setForm((prev) => ({ ...prev, diagnosis: applied.diagnosis }))
+      setPrescriptionItems(applied.items)
+      setStatusMessage(
+        `Applied template “${applied.name}” — review and adjust before finalize.`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatusMessage(
+        error instanceof Error ? error.message : 'Failed to apply template',
+      )
+    },
+  })
+
+  const repeatLastMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeEntry) {
+        throw new Error('No active patient for repeat prescription')
+      }
+      const snapshot = await getLastPrescriptionForPatient(
+        TENANT_ID,
+        activeEntry.patientId,
+      )
+      if (!snapshot) {
+        throw new Error('No prior prescription found for this patient')
+      }
+      return snapshot
+    },
+    onSuccess: (snapshot) => {
+      setForm((prev) => ({
+        ...prev,
+        diagnosis: snapshot.diagnosis || prev.diagnosis,
+      }))
+      setPrescriptionItems(snapshot.items)
+      setStatusMessage(
+        `Repeated prescription from ${snapshot.visitDate} — review before finalize.`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatusMessage(
+        error instanceof Error
+          ? error.message
+          : 'Failed to repeat last prescription',
+      )
+    },
+  })
+
+  const finalizeMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeEntry) {
+        throw new Error('No active consultation patient')
+      }
+      if (!clinicQuery.data) {
+        throw new Error('Clinic profile not loaded')
+      }
+      await updateQueueStatus(TENANT_ID, activeEntry.id, 'IN_CONSULTATION')
+      return saveConsultation(TENANT_ID, {
+        queueEntryId: activeEntry.id,
+        patientId: activeEntry.patientId,
+        doctorName: 'Dr. N. Jayawardena',
+        slmcNumber: clinicQuery.data.slmcNumber,
+        chiefComplaint: form.chiefComplaint,
+        examinationNotes: form.examinationNotes,
+        diagnosis: form.diagnosis,
+        vitals: activeEntry.vitals,
+        items: prescriptionItems,
+        advice: form.advice || undefined,
+        followUpDate: form.followUpDate || undefined,
+      })
+    },
+    onSuccess: async (consultation) => {
+      await queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] })
+      await queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] })
+      setStatusMessage(
+        `Consultation saved — ${consultation.items.length} Rx item(s) sent to READY_FOR_DISPENSING.`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatusMessage(
+        error instanceof Error ? error.message : 'Failed to finalize consultation',
+      )
+    },
+  })
+
+  const safetyAlerts = useMemo(() => {
+    if (!activeEntry) {
+      return []
+    }
+    return matchClinicalSafetyAlerts(
+      {
+        allergies: activeEntry.patient.allergies,
+        chronicConditions: activeEntry.patient.chronicConditions,
+        age: activeEntry.patient.age,
+        gender: activeEntry.patient.gender,
+      },
+      prescriptionItems.map((item) => ({
+        id: item.id,
+        medicineName: item.medicineName,
+        genericName: item.genericName,
+        strength: item.strength,
+      })),
+    )
+  }, [activeEntry, prescriptionItems])
+
+  const canFinalize = canFinalizeWithClinicalSafety(
+    safetyAlerts,
+    safetyAcknowledged,
+  )
+
+  useEffect(() => {
+    if (preferredQueueEntryId) {
+      setActiveEntryId(preferredQueueEntryId)
+    }
+  }, [preferredQueueEntryId])
+
+  useEffect(() => {
+    setForm(EMPTY_FORM)
+    setPrescriptionItems([])
+    setSafetyAcknowledged(false)
+    setHistoryOpen(false)
+  }, [activeEntry?.id])
+
+  useEffect(() => {
+    setSafetyAcknowledged(false)
+  }, [safetyAlerts])
+
+  return (
+    <div className="cp-page max-w-5xl">
+      <div className="cp-card flex flex-wrap items-center justify-between gap-3 p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {entries.length > 1 ? (
+            <label className="flex items-center gap-2 text-sm text-muted">
+              Active patient
+              <select
+                className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-ink"
+                value={activeEntry?.id ?? ''}
+                onChange={(event) => setActiveEntryId(event.target.value)}
+              >
+                {entries.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.tokenNumber} — {entry.patient.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <button type="button" onClick={onBackToQueue} className="cp-btn">
+            Back to queue
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        {queueQuery.isLoading ? (
+          <p className="text-sm text-muted">Loading active patient…</p>
+        ) : null}
+
+        {!queueQuery.isLoading && !activeEntry ? (
+          <div className="rounded-lg border border-dashed border-border-strong bg-surface px-4 py-10 text-center">
+            <p className="text-sm text-muted">
+              No patients in today’s queue for consultation.
+            </p>
+            <button
+              type="button"
+              onClick={onBackToQueue}
+              className="mt-3 rounded-md border border-accent bg-accent px-3.5 py-2 text-sm font-medium text-white hover:opacity-90"
+            >
+              Return to queue
+            </button>
+          </div>
+        ) : null}
+
+        {activeEntry ? (
+          <div className="space-y-4">
+            <ConsultationWorkspace
+              patient={activeEntry.patient}
+              vitals={activeEntry.vitals}
+              tokenNumber={activeEntry.tokenNumber}
+              values={form}
+              onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+              onOpenHistory={() => setHistoryOpen(true)}
+            />
+            <QuickPrescriptionActions
+              templates={templatesQuery.data ?? []}
+              isLoadingTemplates={templatesQuery.isLoading}
+              canRepeatLast={Boolean(lastPrescriptionQuery.data)}
+              lastVisitDate={lastPrescriptionQuery.data?.visitDate ?? null}
+              isApplying={
+                applyTemplateMutation.isPending || repeatLastMutation.isPending
+              }
+              onApplyTemplate={(template) => {
+                void (async () => {
+                  if (prescriptionItems.length > 0) {
+                    const ok = await confirm({
+                      title: 'Replace current prescription?',
+                      description: `Applying “${template.name}” will overwrite the ${prescriptionItems.length} medicine line(s) already in this chart.`,
+                      confirmLabel: 'Apply template',
+                      tone: 'danger',
+                    })
+                    if (!ok) return
+                  }
+                  applyTemplateMutation.mutate(template.id)
+                })()
+              }}
+              onRepeatLast={() => {
+                void (async () => {
+                  if (prescriptionItems.length > 0) {
+                    const ok = await confirm({
+                      title: 'Replace current prescription?',
+                      description: `Repeating the last prescription will overwrite the ${prescriptionItems.length} medicine line(s) already in this chart.`,
+                      confirmLabel: 'Repeat last',
+                      tone: 'danger',
+                    })
+                    if (!ok) return
+                  }
+                  repeatLastMutation.mutate()
+                })()
+              }}
+            />
+            <PediatricDoseHelper
+              initialWeightKg={activeEntry.vitals.weightKg}
+              patientAgeYears={activeEntry.patient.age}
+              onApplyToPrescription={(draft) => {
+                setPrescriptionItems((prev) => [
+                  ...prev,
+                  {
+                    ...draft,
+                    id: crypto.randomUUID(),
+                    tenant_id: TENANT_ID,
+                  },
+                ])
+                setStatusMessage(
+                  `Pediatric dose applied: ${draft.medicineName} ${draft.dosage} ${draft.frequency}.`,
+                )
+              }}
+            />
+            <PrescriptionBuilder
+              tenantId={TENANT_ID}
+              items={prescriptionItems}
+              onChange={setPrescriptionItems}
+            />
+            <ClinicalSafetyAlertBanner
+              alerts={safetyAlerts}
+              acknowledged={safetyAcknowledged}
+              onAcknowledgedChange={setSafetyAcknowledged}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
+              <p className="text-sm text-muted" role="status">
+                {statusMessage}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!clinicQuery.data}
+                  onClick={() => setIsPrintOpen(true)}
+                  className="rounded-md border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-ink-secondary hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Print documents
+                </button>
+                <button
+                  type="button"
+                  disabled={!canFinalize || finalizeMutation.isPending}
+                  onClick={() => {
+                    void (async () => {
+                      if (!canFinalize) {
+                        setStatusMessage(
+                          'Acknowledge clinical safety alerts before finalizing.',
+                        )
+                        return
+                      }
+                      const patientName =
+                        activeEntry?.patient.fullName ?? 'this patient'
+                      const ok = await confirm({
+                        title: 'Finalize consultation?',
+                        description: `Save chart and prescription for ${patientName}, then move the visit to dispensing. This cannot be undone from the board.`,
+                        confirmLabel: 'Finalize',
+                        tone: 'primary',
+                      })
+                      if (!ok) return
+                      finalizeMutation.mutate()
+                    })()
+                  }}
+                  className="cp-btn-primary px-4 py-2 text-sm disabled:border-border-strong disabled:bg-surface-muted"
+                >
+                  {finalizeMutation.isPending
+                    ? 'Finalizing…'
+                    : 'Finalize consultation'}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <PatientHistoryDrawer
+        open={historyOpen && activeEntry !== null}
+        patient={activeEntry?.patient ?? null}
+        onClose={() => setHistoryOpen(false)}
+      />
+      {clinicQuery.data && activeEntry ? (
+        <ClinicalPrintModal
+          open={isPrintOpen}
+          onClose={() => setIsPrintOpen(false)}
+          clinic={clinicQuery.data}
+          patient={activeEntry.patient}
+          doctorName="Dr. N. Jayawardena"
+          doctorSlmcNumber={clinicQuery.data.slmcNumber}
+          diagnosis={form.diagnosis}
+          advice={form.advice}
+          chiefComplaint={form.chiefComplaint}
+          examinationNotes={form.examinationNotes}
+          items={prescriptionItems}
+        />
+      ) : null}
+    </div>
+  )
+}

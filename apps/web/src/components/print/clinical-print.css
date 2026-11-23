@@ -1,0 +1,62 @@
+/* Screen preview chrome — hidden when printing */
+.clinical-print-no-print {
+  /* marker class; used with @media print below */
+}
+
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .clinical-print-sheet,
+  .clinical-print-sheet * {
+    visibility: visible !important;
+  }
+
+  .clinical-print-no-print {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  .clinical-print-sheet {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .clinical-print-sheet[data-paper='A4'] {
+    width: 210mm !important;
+  }
+
+  .clinical-print-sheet[data-paper='A5'] {
+    width: 148mm !important;
+  }
+
+  .clinical-print-sheet[data-paper='THERMAL'] {
+    width: 80mm !important;
+    font-size: 11px !important;
+  }
+
+  .clinical-print-sheet[data-paper='THERMAL'] .clinical-print-thermal-compact {
+    font-size: 10px !important;
+    line-height: 1.25 !important;
+  }
+}

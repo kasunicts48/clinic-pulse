@@ -1,0 +1,656 @@
+import type {
+  BankTransferSubmitResult,
+  BillRecord,
+  ClinicStaffSettings,
+  ClinicSubscription,
+  ClinicSummaryPeriod,
+  ClinicSummaryReport,
+  ConsultationRecord,
+  CreateSubscriptionCheckoutInput,
+  AuditLogEntry,
+  ImportCatalogInput,
+  ImportCatalogResult,
+  InventoryItem,
+  MasterDrugCatalogItem,
+  Patient,
+  PrescriptionTemplate,
+  QueueEntry,
+  QueueStatus,
+  SubmitBankTransferInput,
+  SubscriptionCheckoutResult,
+  SubscriptionInvoice,
+  SubscriptionPayment,
+  SubscriptionPlan,
+  SubstitutionLogEntry,
+  TenantClinic,
+  TenantExportFile,
+  TenantExportFormat,
+  VisitRecord,
+  Vitals,
+} from '../types/clinic'
+import type {
+  AddToQueueInput,
+  AppliedPrescriptionTemplate,
+  CompleteDispensingResult,
+  CreateBillInput,
+  CreateInventoryItemInput,
+  CreateSubstitutionLogEntryInput,
+  DispensingJob,
+  LastPrescriptionSnapshot,
+  RegisterPatientInput,
+  SaveConsultationInput,
+  SubstituteDispenseItemInput,
+  UpdateInventoryItemInput,
+} from '../types/clinicApi'
+
+export type ApiClinicConfig = {
+  baseUrl: string
+  tenantId: string
+  accessToken: string
+}
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+export const UNAUTHORIZED_EVENT = 'clinicpulse:unauthorized'
+
+const DEFAULT_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:3001'
+
+let runtimeConfig: ApiClinicConfig = {
+  baseUrl: DEFAULT_BASE_URL.replace(/\/$/, ''),
+  tenantId: import.meta.env.VITE_TENANT_ID?.trim() || '',
+  accessToken: import.meta.env.VITE_AUTH_TOKEN?.trim() || '',
+}
+
+export function configureApiClinicService(
+  partial: Partial<ApiClinicConfig>,
+): ApiClinicConfig {
+  runtimeConfig = {
+    ...runtimeConfig,
+    ...partial,
+    baseUrl: (partial.baseUrl ?? runtimeConfig.baseUrl).replace(/\/$/, ''),
+  }
+  return { ...runtimeConfig }
+}
+
+export function getApiClinicConfig(): ApiClinicConfig {
+  return { ...runtimeConfig }
+}
+
+function requireAuthConfig(tenantId: string): ApiClinicConfig {
+  const config = getApiClinicConfig()
+  const resolvedTenantId = tenantId || config.tenantId
+  if (!resolvedTenantId) {
+    throw new Error(
+      'API tenant_id is missing. Set VITE_TENANT_ID or call configureApiClinicService().',
+    )
+  }
+  if (!config.accessToken) {
+    throw new Error(
+      'API auth token is missing. Set VITE_AUTH_TOKEN or call configureApiClinicService().',
+    )
+  }
+  return {
+    ...config,
+    tenantId: resolvedTenantId,
+  }
+}
+
+async function apiRequest<T>(
+  tenantId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const config = requireAuthConfig(tenantId)
+  const response = await fetch(`${config.baseUrl}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.accessToken}`,
+      'x-tenant-id': config.tenantId,
+      ...(init?.headers ?? {}),
+    },
+  })
+
+  if (!response.ok) {
+    let detail = response.statusText
+    try {
+      const body = (await response.json()) as {
+        message?: string | string[]
+      }
+      if (Array.isArray(body.message)) {
+        detail = body.message.join(', ')
+      } else if (typeof body.message === 'string') {
+        detail = body.message
+      }
+    } catch {
+      // keep statusText
+    }
+
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+    }
+
+    const prefix =
+      response.status === 403
+        ? 'Forbidden'
+        : response.status === 401
+          ? 'Unauthorized'
+          : `API ${response.status}`
+    throw new ApiError(response.status, `${prefix}: ${detail}`)
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  return (await response.json()) as T
+}
+
+export async function getClinicProfile(tenantId: string): Promise<TenantClinic> {
+  return apiRequest<TenantClinic>(tenantId, '/queue/clinic-profile')
+}
+
+export async function searchPatients(
+  tenantId: string,
+  query: string,
+): Promise<Patient[]> {
+  const q = encodeURIComponent(query.trim())
+  return apiRequest<Patient[]>(tenantId, `/patients/search?q=${q}`)
+}
+
+export async function registerPatient(
+  tenantId: string,
+  input: RegisterPatientInput,
+): Promise<Patient> {
+  return apiRequest<Patient>(tenantId, '/patients', {
+    method: 'POST',
+    body: JSON.stringify({
+      fullName: input.fullName,
+      nic: input.nic,
+      dob: input.dob,
+      age: input.age,
+      gender: input.gender,
+      phone: input.phone,
+      address: input.address,
+      allergies: input.allergies,
+      chronicConditions: input.chronicConditions,
+      clinicPatientCode: input.clinicPatientCode,
+    }),
+  })
+}
+
+export async function getPatientVisitHistory(
+  tenantId: string,
+  patientId: string,
+): Promise<VisitRecord[]> {
+  return apiRequest<VisitRecord[]>(
+    tenantId,
+    `/patients/${encodeURIComponent(patientId)}/visits`,
+  )
+}
+
+export async function getTodayQueue(tenantId: string): Promise<QueueEntry[]> {
+  return apiRequest<QueueEntry[]>(tenantId, '/queue/today')
+}
+
+export async function addToQueue(
+  tenantId: string,
+  input: AddToQueueInput,
+): Promise<QueueEntry> {
+  return apiRequest<QueueEntry>(tenantId, '/queue', {
+    method: 'POST',
+    body: JSON.stringify({
+      patientId: input.patientId,
+      visitType: input.visitType,
+      vitals: input.vitals,
+    }),
+  })
+}
+
+export async function updateQueueStatus(
+  tenantId: string,
+  queueEntryId: string,
+  status: QueueStatus,
+): Promise<QueueEntry> {
+  return apiRequest<QueueEntry>(
+    tenantId,
+    `/queue/${encodeURIComponent(queueEntryId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    },
+  )
+}
+
+export async function updateQueueVitals(
+  tenantId: string,
+  queueEntryId: string,
+  vitals: Vitals,
+): Promise<QueueEntry> {
+  return apiRequest<QueueEntry>(
+    tenantId,
+    `/queue/${encodeURIComponent(queueEntryId)}/vitals`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ vitals }),
+    },
+  )
+}
+
+export async function getPrescriptionTemplates(
+  tenantId: string,
+): Promise<PrescriptionTemplate[]> {
+  return apiRequest<PrescriptionTemplate[]>(tenantId, '/prescriptions/templates')
+}
+
+export async function createPrescriptionTemplate(
+  tenantId: string,
+  input: Omit<PrescriptionTemplate, 'id' | 'tenant_id'>,
+): Promise<PrescriptionTemplate> {
+  return apiRequest<PrescriptionTemplate>(tenantId, '/prescriptions/templates', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function updatePrescriptionTemplate(
+  tenantId: string,
+  templateId: string,
+  input: Partial<Omit<PrescriptionTemplate, 'id' | 'tenant_id'>>,
+): Promise<PrescriptionTemplate> {
+  return apiRequest<PrescriptionTemplate>(
+    tenantId,
+    `/prescriptions/templates/${encodeURIComponent(templateId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export async function deletePrescriptionTemplate(
+  tenantId: string,
+  templateId: string,
+): Promise<{ deleted: boolean; id: string }> {
+  return apiRequest<{ deleted: boolean; id: string }>(
+    tenantId,
+    `/prescriptions/templates/${encodeURIComponent(templateId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function applyPrescriptionTemplate(
+  tenantId: string,
+  templateId: string,
+): Promise<AppliedPrescriptionTemplate> {
+  return apiRequest<AppliedPrescriptionTemplate>(
+    tenantId,
+    `/prescriptions/templates/${encodeURIComponent(templateId)}/apply`,
+    { method: 'POST' },
+  )
+}
+
+export async function getLastPrescriptionForPatient(
+  tenantId: string,
+  patientId: string,
+): Promise<LastPrescriptionSnapshot | null> {
+  return apiRequest<LastPrescriptionSnapshot | null>(
+    tenantId,
+    `/prescriptions/patients/${encodeURIComponent(patientId)}/last`,
+  )
+}
+
+export async function saveConsultation(
+  tenantId: string,
+  input: SaveConsultationInput,
+): Promise<ConsultationRecord> {
+  return apiRequest<ConsultationRecord>(tenantId, '/consultations', {
+    method: 'POST',
+    body: JSON.stringify({
+      queueEntryId: input.queueEntryId,
+      patientId: input.patientId,
+      doctorName: input.doctorName,
+      slmcNumber: input.slmcNumber,
+      chiefComplaint: input.chiefComplaint,
+      examinationNotes: input.examinationNotes,
+      diagnosis: input.diagnosis,
+      vitals: input.vitals,
+      items: input.items.map((item) => ({
+        id: item.id,
+        medicineName: item.medicineName,
+        genericName: item.genericName,
+        strength: item.strength,
+        dosage: item.dosage,
+        frequency: item.frequency,
+        customFrequency: item.customFrequency,
+        durationDays: item.durationDays,
+        mealTiming: item.mealTiming,
+        dispenseSource: item.dispenseSource,
+        quantityToDispense: item.quantityToDispense,
+        instructions: item.instructions,
+      })),
+      advice: input.advice,
+      followUpDate: input.followUpDate,
+    }),
+  })
+}
+
+export async function getConsultationByQueueEntry(
+  tenantId: string,
+  queueEntryId: string,
+): Promise<ConsultationRecord> {
+  return apiRequest<ConsultationRecord>(
+    tenantId,
+    `/consultations/by-queue/${encodeURIComponent(queueEntryId)}`,
+  )
+}
+
+export async function listInventory(tenantId: string): Promise<InventoryItem[]> {
+  return apiRequest<InventoryItem[]>(tenantId, '/inventory')
+}
+
+export async function searchInventory(
+  tenantId: string,
+  query: string,
+): Promise<InventoryItem[]> {
+  const q = encodeURIComponent(query.trim())
+  return apiRequest<InventoryItem[]>(tenantId, `/inventory/search?q=${q}`)
+}
+
+export async function createInventoryItem(
+  tenantId: string,
+  input: CreateInventoryItemInput,
+): Promise<InventoryItem> {
+  return apiRequest<InventoryItem>(tenantId, '/inventory', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function updateInventoryItem(
+  tenantId: string,
+  input: UpdateInventoryItemInput,
+): Promise<InventoryItem> {
+  const { inventoryItemId, ...patch } = input
+  return apiRequest<InventoryItem>(
+    tenantId,
+    `/inventory/${encodeURIComponent(inventoryItemId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    },
+  )
+}
+
+export async function listSubstitutionLogs(
+  tenantId: string,
+  consultationId?: string,
+): Promise<SubstitutionLogEntry[]> {
+  const suffix = consultationId
+    ? `?consultationId=${encodeURIComponent(consultationId)}`
+    : ''
+  return apiRequest<SubstitutionLogEntry[]>(
+    tenantId,
+    `/inventory/substitutions${suffix}`,
+  )
+}
+
+export async function logMedicineSubstitution(
+  tenantId: string,
+  input: CreateSubstitutionLogEntryInput,
+): Promise<SubstitutionLogEntry> {
+  return apiRequest<SubstitutionLogEntry>(tenantId, '/inventory/substitutions', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function listReadyForDispensing(
+  tenantId: string,
+): Promise<DispensingJob[]> {
+  return apiRequest<DispensingJob[]>(tenantId, '/billing/dispensing/ready')
+}
+
+export async function substituteDispenseItem(
+  tenantId: string,
+  input: SubstituteDispenseItemInput,
+): Promise<{ consultation: ConsultationRecord; log: SubstitutionLogEntry }> {
+  return apiRequest(tenantId, '/billing/dispensing/substitute', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+/**
+ * API path defers stock deduction to finalizeDispenseAndBill (atomic with bill).
+ * Returns consultation/queue context for the billing modal.
+ */
+export async function completeDispensing(
+  tenantId: string,
+  consultationId: string,
+): Promise<CompleteDispensingResult> {
+  const jobs = await listReadyForDispensing(tenantId)
+  const job = jobs.find((entry) => entry.consultation.id === consultationId)
+  if (!job) {
+    throw new Error(`Consultation '${consultationId}' is not ready for dispensing`)
+  }
+  if (job.alreadyDispensed) {
+    throw new Error('This consultation has already been dispensed')
+  }
+  return {
+    consultation: job.consultation,
+    queueEntry: job.queueEntry,
+    deductions: [],
+  }
+}
+
+export async function createBill(
+  tenantId: string,
+  input: CreateBillInput,
+): Promise<BillRecord> {
+  // Atomic dispense + bill on the API (stock deduction + Bill + queue COMPLETED).
+  const result = await apiRequest<{
+    bill: BillRecord
+    deductions: CompleteDispensingResult['deductions']
+  }>(tenantId, '/billing/finalize-dispense', {
+    method: 'POST',
+    body: JSON.stringify({
+      consultationId: input.consultationId,
+      consultationFee: input.consultationFee,
+      procedureCharges: input.procedureCharges ?? 0,
+      medicineSubtotal: input.medicineSubtotal,
+      paymentStatus: input.paymentStatus,
+      paymentMode: input.paymentMode,
+      paidAmount: input.paidAmount ?? 0,
+    }),
+  })
+  return result.bill
+}
+
+export async function listBills(
+  tenantId: string,
+  patientId?: string,
+): Promise<BillRecord[]> {
+  const suffix = patientId
+    ? `?patientId=${encodeURIComponent(patientId)}`
+    : ''
+  return apiRequest<BillRecord[]>(tenantId, `/billing/bills${suffix}`)
+}
+
+export async function getClinicSummary(
+  tenantId: string,
+  period: ClinicSummaryPeriod,
+): Promise<ClinicSummaryReport> {
+  return apiRequest<ClinicSummaryReport>(
+    tenantId,
+    `/billing/summary?period=${encodeURIComponent(period)}`,
+  )
+}
+
+export async function getClinicStaffSettings(
+  tenantId: string,
+): Promise<ClinicStaffSettings> {
+  return apiRequest<ClinicStaffSettings>(tenantId, '/billing/staff-settings')
+}
+
+export async function updateClinicStaffSettings(
+  tenantId: string,
+  patch: Partial<Omit<ClinicStaffSettings, 'tenant_id'>>,
+): Promise<ClinicStaffSettings> {
+  return apiRequest<ClinicStaffSettings>(tenantId, '/billing/staff-settings', {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  })
+}
+
+export async function listSubscriptionPlans(
+  tenantId: string,
+): Promise<SubscriptionPlan[]> {
+  return apiRequest<SubscriptionPlan[]>(tenantId, '/subscriptions/plans')
+}
+
+export async function getCurrentSubscription(
+  tenantId: string,
+): Promise<ClinicSubscription> {
+  return apiRequest<ClinicSubscription>(tenantId, '/subscriptions/current')
+}
+
+export async function listSubscriptionPayments(
+  tenantId: string,
+): Promise<SubscriptionPayment[]> {
+  return apiRequest<SubscriptionPayment[]>(tenantId, '/subscriptions/payments')
+}
+
+export async function listSubscriptionInvoices(
+  tenantId: string,
+): Promise<SubscriptionInvoice[]> {
+  return apiRequest<SubscriptionInvoice[]>(tenantId, '/subscriptions/invoices')
+}
+
+export async function submitBankTransfer(
+  tenantId: string,
+  input: SubmitBankTransferInput,
+): Promise<BankTransferSubmitResult> {
+  return apiRequest<BankTransferSubmitResult>(
+    tenantId,
+    '/subscriptions/bank-transfer',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export async function createSubscriptionCheckout(
+  tenantId: string,
+  input: CreateSubscriptionCheckoutInput,
+): Promise<SubscriptionCheckoutResult> {
+  return apiRequest<SubscriptionCheckoutResult>(
+    tenantId,
+    '/subscriptions/checkout',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export async function listDrugCatalog(
+  tenantId: string,
+  query?: string,
+): Promise<MasterDrugCatalogItem[]> {
+  const suffix = query?.trim()
+    ? `?q=${encodeURIComponent(query.trim())}`
+    : ''
+  return apiRequest<MasterDrugCatalogItem[]>(
+    tenantId,
+    `/inventory/drug-catalog${suffix}`,
+  )
+}
+
+export async function importDrugCatalog(
+  tenantId: string,
+  input: ImportCatalogInput,
+): Promise<ImportCatalogResult> {
+  return apiRequest<ImportCatalogResult>(
+    tenantId,
+    '/inventory/drug-catalog/import',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export async function exportTenantData(
+  tenantId: string,
+  format: TenantExportFormat,
+): Promise<TenantExportFile> {
+  const config = requireAuthConfig(tenantId)
+  const response = await fetch(
+    `${config.baseUrl}/governance/export?format=${encodeURIComponent(format)}`,
+    {
+      headers: {
+        Accept: '*/*',
+        Authorization: `Bearer ${config.accessToken}`,
+        'x-tenant-id': config.tenantId,
+      },
+    },
+  )
+
+  if (!response.ok) {
+    let detail = response.statusText
+    try {
+      const body = (await response.json()) as { message?: string | string[] }
+      if (Array.isArray(body.message)) detail = body.message.join(', ')
+      else if (typeof body.message === 'string') detail = body.message
+    } catch {
+      // keep statusText
+    }
+    throw new Error(`API ${response.status}: ${detail}`)
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const match = /filename="([^"]+)"/i.exec(disposition)
+  const filename =
+    match?.[1] ??
+    `clinicpulse-export.${format === 'html' ? 'html' : format === 'pdf' ? 'pdf' : 'csv'}`
+  const contentType =
+    response.headers.get('content-type') ?? 'application/octet-stream'
+  const blob = await response.blob()
+  return { blob, filename, contentType }
+}
+
+export async function listAuditLogs(
+  tenantId: string,
+  take = 50,
+): Promise<AuditLogEntry[]> {
+  return apiRequest<AuditLogEntry[]>(
+    tenantId,
+    `/governance/audit-logs?take=${encodeURIComponent(String(take))}`,
+  )
+}
+
+export type {
+  AddToQueueInput,
+  AppliedPrescriptionTemplate,
+  CompleteDispensingResult,
+  CreateBillInput,
+  CreateInventoryItemInput,
+  DispensingJob,
+  LastPrescriptionSnapshot,
+  RegisterPatientInput,
+  SaveConsultationInput,
+  SubstituteDispenseItemInput,
+  UpdateInventoryItemInput,
+} from '../types/clinicApi'

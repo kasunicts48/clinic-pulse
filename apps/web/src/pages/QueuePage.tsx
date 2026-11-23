@@ -1,0 +1,334 @@
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ClinicQueueHeader,
+  type ClinicRoleOption,
+  type QueueStatusCounts,
+} from '../components/queue/ClinicQueueHeader'
+import {
+  AddToQueueModal,
+  type AddToQueuePayload,
+} from '../components/queue/AddToQueueModal'
+import { LiveQueueBoard } from '../components/queue/LiveQueueBoard'
+import { PatientHistoryDrawer } from '../components/queue/PatientHistoryDrawer'
+import { PatientSearchPanel } from '../components/queue/PatientSearchPanel'
+import {
+  RegisterPatientDrawer,
+  type RegisterPatientPayload,
+} from '../components/queue/RegisterPatientDrawer'
+import {
+  addToQueue,
+  getClinicProfile,
+  getTodayQueue,
+  registerPatient,
+  searchPatients,
+  updateQueueStatus,
+  updateQueueVitals,
+} from '../services/clinicService'
+import { getActiveTenantId } from '../services/authService'
+import { KpiCard } from '../components/layout/KpiCard'
+import { useConfirm } from '../hooks/useConfirm'
+import type { Patient, QueueEntry, QueueStatus, Vitals } from '../types/clinic'
+
+const EMPTY_COUNTS: QueueStatusCounts = {
+  WAITING: 0,
+  IN_CONSULTATION: 0,
+  READY_FOR_DISPENSING: 0,
+  COMPLETED: 0,
+  CANCELLED: 0,
+}
+
+function countByStatus(entries: QueueEntry[]): QueueStatusCounts {
+  const counts: QueueStatusCounts = { ...EMPTY_COUNTS }
+  for (const entry of entries) {
+    counts[entry.status] += 1
+  }
+  return counts
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
+}
+
+export interface QueuePageProps {
+  onOpenConsultation?: (queueEntryId: string) => void
+}
+
+export function QueuePage({ onOpenConsultation }: QueuePageProps) {
+  const confirm = useConfirm()
+  const queryClient = useQueryClient()
+  const TENANT_ID = getActiveTenantId()
+  const clinicQueryKey = ['clinic', TENANT_ID] as const
+  const queueQueryKey = ['queue', TENANT_ID, 'today'] as const
+  const patientsSearchKey = (query: string) =>
+    ['patients', TENANT_ID, 'search', query] as const
+  const [role, setRole] = useState<ClinicRoleOption>('CLINIC_DOCTOR')
+  const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [isRegisterOpen, setIsRegisterOpen] = useState(false)
+  const [queuePatient, setQueuePatient] = useState<Patient | null>(null)
+  const [historyPatient, setHistoryPatient] = useState<Patient | null>(null)
+  const [statusMessage, setStatusMessage] = useState(
+    'Reception queue — search, register, intake, board, and history.',
+  )
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      setDebouncedQuery(query.trim())
+    }, 120)
+    return () => window.clearTimeout(handle)
+  }, [query])
+
+  const clinicQuery = useQuery({
+    queryKey: clinicQueryKey,
+    queryFn: () => getClinicProfile(TENANT_ID),
+  })
+
+  const queueQuery = useQuery({
+    queryKey: queueQueryKey,
+    queryFn: () => getTodayQueue(TENANT_ID),
+  })
+
+  const searchQuery = useQuery({
+    queryKey: patientsSearchKey(debouncedQuery),
+    queryFn: () => searchPatients(TENANT_ID, debouncedQuery),
+    enabled: debouncedQuery.length > 0,
+    placeholderData: (previous) => previous,
+  })
+
+  const invalidateQueue = async () => {
+    await queryClient.invalidateQueries({ queryKey: queueQueryKey })
+  }
+
+  const registerMutation = useMutation({
+    mutationFn: (payload: RegisterPatientPayload) =>
+      registerPatient(TENANT_ID, payload),
+    onSuccess: async (patient) => {
+      setIsRegisterOpen(false)
+      await queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] })
+      setStatusMessage(
+        `Registered ${patient.fullName} (${patient.clinicPatientCode}).`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatusMessage(errorMessage(error, 'Failed to register patient'))
+    },
+  })
+
+  const addToQueueMutation = useMutation({
+    mutationFn: (payload: AddToQueuePayload) => addToQueue(TENANT_ID, payload),
+    onSuccess: async (entry) => {
+      setQueuePatient(null)
+      await invalidateQueue()
+      setStatusMessage(
+        `Added ${entry.patient.fullName} as ${entry.tokenNumber} (${entry.visitType.replace('_', '-')}).`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatusMessage(errorMessage(error, 'Failed to add patient to queue'))
+    },
+  })
+
+  const statusMutation = useMutation({
+    mutationFn: ({
+      queueEntryId,
+      status,
+    }: {
+      queueEntryId: string
+      status: QueueStatus
+      tokenNumber: string
+    }) => updateQueueStatus(TENANT_ID, queueEntryId, status),
+    onSuccess: async (entry) => {
+      await invalidateQueue()
+      setStatusMessage(
+        `${entry.tokenNumber} → ${entry.status.replaceAll('_', ' ').toLowerCase()}.`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatusMessage(errorMessage(error, 'Failed to update queue status'))
+    },
+  })
+
+  const vitalsMutation = useMutation({
+    mutationFn: ({
+      queueEntryId,
+      vitals,
+    }: {
+      queueEntryId: string
+      vitals: Vitals
+      tokenNumber: string
+    }) => updateQueueVitals(TENANT_ID, queueEntryId, vitals),
+    onSuccess: async (entry) => {
+      await invalidateQueue()
+      setStatusMessage(`Updated vitals for ${entry.tokenNumber}.`)
+    },
+    onError: (error: unknown) => {
+      setStatusMessage(errorMessage(error, 'Failed to update vitals'))
+    },
+  })
+
+  const queueEntries = queueQuery.data ?? []
+  const queueCounts = useMemo(() => countByStatus(queueEntries), [queueEntries])
+  const searchResults =
+    debouncedQuery.length > 0 ? (searchQuery.data ?? []) : []
+  const isSearchPending =
+    query.trim().length > 0 &&
+    (query.trim() !== debouncedQuery || searchQuery.isFetching)
+
+  return (
+    <div className="cp-page">
+      <ClinicQueueHeader
+        clinicName={clinicQuery.data?.name ?? 'Loading clinic…'}
+        slmcNumber={clinicQuery.data?.slmcNumber ?? '—'}
+        tenantId={TENANT_ID}
+        role={role}
+        queueCounts={queueCounts}
+        onRoleChange={setRole}
+      />
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Waiting" value={queueCounts.WAITING} tone="warning" />
+        <KpiCard
+          label="In consultation"
+          value={queueCounts.IN_CONSULTATION}
+          tone="accent"
+        />
+        <KpiCard
+          label="Ready to dispense"
+          value={queueCounts.READY_FOR_DISPENSING}
+          tone="success"
+        />
+        <KpiCard label="Completed today" value={queueCounts.COMPLETED} />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            const active =
+              queueEntries.find((entry) => entry.status === 'IN_CONSULTATION') ??
+              queueEntries.find((entry) => entry.status === 'WAITING') ??
+              queueEntries[0]
+            if (active) {
+              onOpenConsultation?.(active.id)
+            } else {
+              setStatusMessage('No queue patient available for consultation.')
+            }
+          }}
+          className="cp-btn"
+        >
+          Open consultation
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsRegisterOpen(true)}
+          className="cp-btn-primary"
+        >
+          Register patient
+        </button>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <LiveQueueBoard
+            entries={queueEntries}
+            isLoading={queueQuery.isLoading || queueQuery.isFetching}
+            onEditVitals={(entry) => {
+              const nextBp = window.prompt(
+                `Blood pressure for ${entry.tokenNumber} (e.g. 120/80)`,
+                entry.vitals.bp,
+              )
+              if (nextBp === null) {
+                return
+              }
+              vitalsMutation.mutate({
+                queueEntryId: entry.id,
+                tokenNumber: entry.tokenNumber,
+                vitals: { ...entry.vitals, bp: nextBp.trim() },
+              })
+            }}
+            onStatusChange={(entry, status) => {
+              void (async () => {
+                if (status === 'CANCELLED') {
+                  const ok = await confirm({
+                    title: 'Cancel queue entry?',
+                    description: `Cancel ${entry.tokenNumber} (${entry.patient.fullName}). This visit will be marked cancelled.`,
+                    confirmLabel: 'Cancel visit',
+                    tone: 'danger',
+                  })
+                  if (!ok) return
+                }
+                if (status === 'COMPLETED') {
+                  const ok = await confirm({
+                    title: 'Mark visit completed?',
+                    description: `Mark ${entry.tokenNumber} (${entry.patient.fullName}) as completed.`,
+                    confirmLabel: 'Complete',
+                    tone: 'primary',
+                  })
+                  if (!ok) return
+                }
+                statusMutation.mutate(
+                  {
+                    queueEntryId: entry.id,
+                    status,
+                    tokenNumber: entry.tokenNumber,
+                  },
+                  {
+                    onSuccess: (updated) => {
+                      if (updated.status === 'IN_CONSULTATION') {
+                        onOpenConsultation?.(updated.id)
+                      }
+                    },
+                  },
+                )
+              })()
+            }}
+            onViewHistory={(entry) => {
+              setHistoryPatient(entry.patient)
+            }}
+          />
+        </div>
+        <div className="xl:col-span-1">
+          <PatientSearchPanel
+            query={query}
+            results={searchResults}
+            isSearching={isSearchPending}
+            onQueryChange={setQuery}
+            onSelectHistory={setHistoryPatient}
+            onAddToQueue={setQueuePatient}
+          />
+        </div>
+      </div>
+
+      <p className="text-sm text-muted" role="status">
+        {statusMessage}
+      </p>
+      <RegisterPatientDrawer
+        open={isRegisterOpen}
+        onClose={() => setIsRegisterOpen(false)}
+        onRegister={(payload) => {
+          registerMutation.mutate(payload)
+        }}
+        isSubmitting={registerMutation.isPending}
+      />
+      <AddToQueueModal
+        open={queuePatient !== null}
+        patient={queuePatient}
+        onClose={() => setQueuePatient(null)}
+        onConfirm={(payload) => {
+          addToQueueMutation.mutate(payload)
+        }}
+        isSubmitting={addToQueueMutation.isPending}
+      />
+      <PatientHistoryDrawer
+        open={historyPatient !== null}
+        patient={historyPatient}
+        onClose={() => setHistoryPatient(null)}
+      />
+    </div>
+  )
+}

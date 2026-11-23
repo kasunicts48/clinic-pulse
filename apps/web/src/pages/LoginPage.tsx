@@ -1,0 +1,91 @@
+import { useState, type FormEvent } from 'react'
+import { BrandMark } from '../components/layout/BrandMark'
+import { useAuth } from '../hooks/useAuth'
+
+export interface LoginPageProps {
+  onGoRegister: () => void
+}
+
+export function LoginPage({ onGoRegister }: LoginPageProps) {
+  const { login } = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    setError('')
+    setPending(true)
+    try {
+      await login({ email, password })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Login failed')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="flex min-h-svh items-center justify-center bg-canvas px-4">
+      <div className="w-full max-w-md cp-card p-6 sm:p-8">
+        <BrandMark variant="logo" className="h-14 w-full max-w-[15rem]" />
+        <h1 className="mt-5 text-3xl font-semibold text-ink">Sign in</h1>
+        <p className="mt-1 text-base text-muted">
+          Clinic doctor or platform admin access to your live workspace.
+        </p>
+
+        <form className="mt-6 space-y-3" onSubmit={(e) => void onSubmit(e)}>
+          <label className="cp-label">
+            Email
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="cp-input mt-1"
+            />
+          </label>
+          <label className="cp-label">
+            Password
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="cp-input mt-1"
+            />
+          </label>
+
+          {error ? (
+            <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="cp-btn-primary w-full py-2.5"
+          >
+            {pending ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+
+        <p className="mt-5 text-center text-sm text-muted">
+          New clinic?{' '}
+          <button
+            type="button"
+            onClick={onGoRegister}
+            className="font-medium text-accent underline"
+          >
+            Register
+          </button>
+        </p>
+      </div>
+    </div>
+  )
+}

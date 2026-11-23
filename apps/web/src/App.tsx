@@ -1,0 +1,200 @@
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { AppShell, type AppNavId } from './components/layout/AppShell'
+import { SubscriptionStatusBanner } from './components/subscription/SubscriptionStatusBanner'
+import { ThemeToggle } from './components/layout/ThemeToggle'
+import { AuthProvider, useAuth } from './hooks/useAuth'
+import { ConfirmProvider } from './hooks/useConfirm'
+import { useCurrentSubscription } from './hooks/useSubscription'
+import { ClinicSummaryPage } from './pages/ClinicSummaryPage'
+import { ConsultationPage } from './pages/ConsultationPage'
+import { DispensingPage } from './pages/DispensingPage'
+import { InventoryPage } from './pages/InventoryPage'
+import { LoginPage } from './pages/LoginPage'
+import { QueuePage } from './pages/QueuePage'
+import { RegisterPage } from './pages/RegisterPage'
+import { SubscriptionPage } from './pages/SubscriptionPage'
+import { SuperAdminPage } from './pages/SuperAdminPage'
+import { getActiveTenantId } from './services/authService'
+import { getClinicProfile, getTodayQueue } from './services/clinicService'
+import type { UserRole } from './types/clinic'
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+})
+
+type AuthScreen = 'login' | 'register'
+
+const VIEW_META: Record<
+  AppNavId,
+  { title: string; subtitle: string }
+> = {
+  queue: {
+    title: 'Queue & Patients',
+    subtitle: 'Search, register, intake, and live board',
+  },
+  consultation: {
+    title: 'Consultation',
+    subtitle: 'Chart, prescribe, and clinical safety checks',
+  },
+  inventory: {
+    title: 'Inventory',
+    subtitle: 'Batches, pack↔loose stock, expiry & reorder',
+  },
+  dispensing: {
+    title: 'Dispensing',
+    subtitle: 'Fill IN_HOUSE Rx, substitutions, and billing',
+  },
+  summary: {
+    title: 'Clinic summary',
+    subtitle: 'Ops metrics, staff settings, and PDPA export',
+  },
+  billing: {
+    title: 'Subscription billing',
+    subtitle: 'Plans, bank transfer, invoices & receipts',
+  },
+  'super-admin': {
+    title: 'Super Admin',
+    subtitle: 'Tenants, plans, transfers, and drug catalog',
+  },
+}
+
+function AuthenticatedWorkspace() {
+  const { session, logout } = useAuth()
+  const [view, setView] = useState<AppNavId>('queue')
+  const [consultationEntryId, setConsultationEntryId] = useState<string | null>(
+    null,
+  )
+
+  const role: UserRole = session!.user.role
+  const isSuperAdmin = role === 'SUPER_ADMIN'
+  const tenantId = getActiveTenantId()
+  const subscriptionQuery = useCurrentSubscription(tenantId)
+
+  const clinicQuery = useQuery({
+    queryKey: ['clinic', tenantId],
+    queryFn: () => getClinicProfile(tenantId),
+    enabled: Boolean(tenantId) && !isSuperAdmin,
+  })
+
+  const queueQuery = useQuery({
+    queryKey: ['queue', tenantId, 'today'],
+    queryFn: () => getTodayQueue(tenantId),
+    enabled: Boolean(tenantId) && !isSuperAdmin,
+    refetchInterval: 15_000,
+  })
+
+  useEffect(() => {
+    if (!session) return
+    if (session.user.role === 'SUPER_ADMIN') {
+      setView('super-admin')
+    } else {
+      setView((current) => (current === 'super-admin' ? 'queue' : current))
+    }
+    void queryClient.invalidateQueries()
+  }, [session])
+
+  const waitingCount = useMemo(() => {
+    const entries = queueQuery.data ?? []
+    return entries.filter((entry) => entry.status === 'WAITING').length
+  }, [queueQuery.data])
+
+  const dispensingCount = useMemo(() => {
+    const entries = queueQuery.data ?? []
+    return entries.filter((entry) => entry.status === 'READY_FOR_DISPENSING')
+      .length
+  }, [queueQuery.data])
+
+  const meta = VIEW_META[view]
+
+  return (
+    <AppShell
+      activeView={view}
+      onNavigate={setView}
+      role={role}
+      userName={session!.user.fullName}
+      clinicName={clinicQuery.data?.name}
+      subscription={subscriptionQuery.data}
+      badges={{
+        queue: waitingCount,
+        dispensing: dispensingCount,
+      }}
+      title={meta.title}
+      subtitle={meta.subtitle}
+      onLogout={logout}
+      banner={
+        !isSuperAdmin ? (
+          <div className="cp-no-print">
+            <SubscriptionStatusBanner
+              subscription={subscriptionQuery.data}
+              isLoading={subscriptionQuery.isLoading}
+              onManageBilling={() => setView('billing')}
+            />
+          </div>
+        ) : null
+      }
+    >
+      {view === 'super-admin' && isSuperAdmin ? <SuperAdminPage /> : null}
+      {!isSuperAdmin && view === 'queue' ? (
+        <QueuePage
+          onOpenConsultation={(entryId) => {
+            setConsultationEntryId(entryId)
+            setView('consultation')
+          }}
+        />
+      ) : null}
+      {!isSuperAdmin && view === 'consultation' ? (
+        <ConsultationPage
+          preferredQueueEntryId={consultationEntryId}
+          onBackToQueue={() => setView('queue')}
+        />
+      ) : null}
+      {!isSuperAdmin && view === 'inventory' ? <InventoryPage /> : null}
+      {!isSuperAdmin && view === 'dispensing' ? <DispensingPage /> : null}
+      {!isSuperAdmin && view === 'summary' ? <ClinicSummaryPage /> : null}
+      {!isSuperAdmin && view === 'billing' ? <SubscriptionPage /> : null}
+    </AppShell>
+  )
+}
+
+function AuthGate() {
+  const { isAuthenticated } = useAuth()
+  const [authScreen, setAuthScreen] = useState<AuthScreen>('login')
+
+  if (!isAuthenticated) {
+    return (
+      <div className="relative min-h-svh">
+        <div className="absolute top-4 right-4 z-10">
+          <ThemeToggle />
+        </div>
+        {authScreen === 'register' ? (
+          <RegisterPage onGoLogin={() => setAuthScreen('login')} />
+        ) : (
+          <LoginPage onGoRegister={() => setAuthScreen('register')} />
+        )}
+      </div>
+    )
+  }
+
+  return <AuthenticatedWorkspace />
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <ConfirmProvider>
+          <AuthGate />
+        </ConfirmProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  )
+}
+
+export default App

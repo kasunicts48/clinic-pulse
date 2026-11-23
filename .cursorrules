@@ -1,0 +1,49 @@
+# ClinicPulse Engineering Contract
+
+Private dispensary multi-tenant SaaS. This file is the authoritative engineering contract for the monorepo. Follow it on every change.
+
+## 1. Monorepo Layout & Stack
+
+- `apps/web`: React + Vite + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`) + TanStack Query + Lucide React
+- `apps/api`: NestJS + TypeScript + Prisma ORM + PostgreSQL
+- Build in vertical slices only. Do not scaffold unrequested apps, modules, routes, screens, or future phases.
+- Keep every change strictly scoped to the active task. No drive-by refactors, unrelated cleanup, or speculative abstractions.
+
+## 2. Multi-Tenancy & Roles (Non-Negotiable)
+
+- Every clinic-owned entity MUST include `tenant_id`, including at least: `Patient`, `QueueEntry`, `Consultation`, `PrescriptionItem`, `InventoryItem`, `Bill`, `PrescriptionTemplate`.
+- Every clinic-owned query, mutation, repository call, and API endpoint MUST scope by `tenant_id`. Never load or mutate cross-tenant data unless explicitly acting as `SUPER_ADMIN` for platform administration.
+- Roles: `SUPER_ADMIN`, `CLINIC_DOCTOR`, `CLINIC_ASSISTANT`.
+- Enforce role boundaries in both UI and API (e.g. hide or deny sensitive clinic revenue totals from `CLINIC_ASSISTANT` when restricted).
+
+## 3. Clean Architecture (Frontend)
+
+Folder contracts under `apps/web/src/`:
+
+| Path | Responsibility |
+|------|----------------|
+| `src/types/` | Domain interfaces and shared types only |
+| `src/services/` | Data access, API clients, and mock data sources |
+| `src/hooks/` | TanStack Query / state orchestration over services |
+| `src/components/` | Presentational UI (feature folders e.g. `components/queue/`) |
+| `src/pages/` | Route-level composition only |
+
+Hard rules:
+
+- Ban TypeScript `any`. Prefer explicit interfaces in `src/types/`.
+- Presentational components MUST NOT contain raw mock arrays, inline domain fixtures, or direct `fetch`/API calls.
+- UI consumes hooks; hooks call services; services own transport/mocks.
+- Prefer rush-hour clinical UX: <1.5s feel, keyboard-friendly flows, high-visibility red allergy/chronic alerts, clean A5/A4/thermal print layouts.
+
+## 4. Clinical & Financial Invariants
+
+- Prescriptions MUST support `dispenseSource`: `'IN_HOUSE' | 'OUTSIDE_PHARMACY'`.
+  - `IN_HOUSE`: deduct inventory on finalize.
+  - `OUTSIDE_PHARMACY`: do not deduct clinic stock.
+- Inventory MUST support pack-to-loose unit conversion (e.g. boxes/cards → tablets/ml) plus batch and expiry tracking.
+- Allergy and chronic-condition warnings MUST be highly visible in clinical workflows (prefer clear red alerts).
+- Finalizing a consultation/bill in the backend MUST run inside a single Prisma `$transaction` that atomically covers:
+  1. prescription save
+  2. in-house inventory deduction (when `dispenseSource === 'IN_HOUSE'`)
+  3. bill generation
+- Partial success is forbidden: if any step fails, the whole finalize operation rolls back.
