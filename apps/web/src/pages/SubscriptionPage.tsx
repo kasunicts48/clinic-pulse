@@ -9,10 +9,7 @@ import {
   useSubscriptionPlans,
 } from '../hooks/useSubscription'
 import { getActiveTenantId } from '../services/authService'
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback
-}
+import { toUserFacingMessage } from '../utils/userFacingError'
 
 export function SubscriptionPage() {
   const TENANT_ID = getActiveTenantId()
@@ -40,7 +37,10 @@ export function SubscriptionPage() {
         errorMessage={
           error ||
           (subscriptionQuery.error
-            ? errorMessage(subscriptionQuery.error, 'Failed to load subscription')
+            ? toUserFacingMessage(
+                subscriptionQuery.error,
+                "Couldn't load subscription details.",
+              )
             : undefined)
         }
         statusMessage={statusMessage}
@@ -54,7 +54,12 @@ export function SubscriptionPage() {
               )
             },
             onError: (err) => {
-              setError(errorMessage(err, 'Bank transfer submission failed'))
+              setError(
+                toUserFacingMessage(
+                  err,
+                  "Couldn't submit the bank transfer.",
+                ),
+              )
             },
           })
         }}
@@ -75,7 +80,9 @@ export function SubscriptionPage() {
                 window.open(result.checkoutUrl, '_blank', 'noopener,noreferrer')
               },
               onError: (err) => {
-                setError(errorMessage(err, 'Checkout creation failed'))
+                setError(
+                  toUserFacingMessage(err, "Couldn't start checkout."),
+                )
               },
             },
           )

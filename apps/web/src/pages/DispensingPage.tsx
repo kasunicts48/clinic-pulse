@@ -19,9 +19,10 @@ import {
   substituteDispenseItem,
   type CompleteDispensingResult,
 } from '../services/clinicService'
+import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import type { UserRole } from '../types/clinic'
 import { formatLkr } from '../utils/inventoryStock'
-
+import { toUserFacingMessage } from '../utils/userFacingError'
 
 type DispenseActor = Extract<UserRole, 'CLINIC_DOCTOR' | 'CLINIC_ASSISTANT'>
 
@@ -32,6 +33,12 @@ export function DispensingPage() {
   const [statusMessage, setStatusMessage] = useState(
     'Dispense IN_HOUSE items, record substitutions, then bill to deduct stock atomically.',
   )
+  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
+
+  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
+    setStatusMessage(message)
+    setStatusTone(tone)
+  }
   const [billContext, setBillContext] = useState<CompleteDispensingResult | null>(
     null,
   )
@@ -75,13 +82,15 @@ export function DispensingPage() {
       }),
     onSuccess: async (result) => {
       await invalidateAll()
-      setStatusMessage(
+      setStatus(
         `Substitution recorded: ${result.log.originalMedicine} → ${result.log.substitutedMedicine}`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error ? error.message : 'Substitution failed',
+      setStatus(
+        toUserFacingMessage(error, "Couldn't record the substitution."),
+        'error',
       )
     },
   })
@@ -94,15 +103,17 @@ export function DispensingPage() {
       const summary = result.deductions
         .map((row) => `${row.medicineName} −${row.looseQuantity}`)
         .join('; ')
-      setStatusMessage(
+      setStatus(
         `Dispensing completed for ${result.queueEntry.tokenNumber}. Stock deducted: ${summary || 'none'}. Open bill to collect payment.`,
+        'success',
       )
       setSavedBillId(null)
       setBillContext(result)
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error ? error.message : 'Failed to complete dispensing',
+      setStatus(
+        toUserFacingMessage(error, "Couldn't complete dispensing."),
+        'error',
       )
     },
   })
@@ -122,14 +133,13 @@ export function DispensingPage() {
     onSuccess: async (bill) => {
       await invalidateAll()
       setSavedBillId(bill.id)
-      setStatusMessage(
+      setStatus(
         `Bill ${bill.id} saved — total ${formatLkr(bill.totalAmount)}, paid ${formatLkr(bill.paidAmount)} (${bill.paymentStatus}).`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error ? error.message : 'Failed to save bill',
-      )
+      setStatus(toUserFacingMessage(error, "Couldn't save the bill."), 'error')
     },
   })
 
@@ -178,9 +188,7 @@ export function DispensingPage() {
           completeMutation.mutate(consultationId)
         }
       />
-      <p className="text-sm text-muted" role="status">
-        {statusMessage}
-      </p>
+      <StatusBanner message={statusMessage} tone={statusTone} />
 
       {clinicQuery.data && billContext ? (
         <IntegratedBillModal

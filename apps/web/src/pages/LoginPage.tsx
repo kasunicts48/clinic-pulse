@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { BrandMark } from '../components/layout/BrandMark'
 import { useAuth } from '../hooks/useAuth'
+import { toUserFacingMessage } from '../utils/userFacingError'
 
 export interface LoginPageProps {
   onGoRegister: () => void
@@ -20,7 +21,7 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
     try {
       await login({ email, password })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed')
+      setError(toUserFacingMessage(err, "Couldn't sign you in. Please try again."))
     } finally {
       setPending(false)
     }

@@ -13,10 +13,10 @@ import type {
   InventoryUnit,
   TenantDirectoryEntry,
 } from '../types/clinic'
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback
-}
+import {
+  isApiForbidden,
+  toUserFacingMessage,
+} from '../utils/userFacingError'
 
 function formatDate(iso?: string | null): string {
   if (!iso) return '—'
@@ -75,13 +75,11 @@ export function SuperAdminPage() {
   const transfers = transfersQuery.data ?? []
   const catalog = catalogQueryResult.data ?? []
 
-  const forbidden =
-    [tenantsQuery.error, plansQuery.error, transfersQuery.error].some(
-      (err) =>
-        err instanceof Error &&
-        (err.message.includes('API 403') ||
-          err.message.toLowerCase().includes('insufficient role')),
-    )
+  const forbidden = [
+    tenantsQuery.error,
+    plansQuery.error,
+    transfersQuery.error,
+  ].some((err) => isApiForbidden(err))
 
   const selectedTenant: TenantDirectoryEntry | undefined = useMemo(
     () => tenants.find((row) => row.tenant_id === importTenantId),
@@ -95,7 +93,7 @@ export function SuperAdminPage() {
       await action()
       setMessage(label)
     } catch (err) {
-      setError(errorMessage(err, 'Action failed'))
+      setError(toUserFacingMessage(err, "Couldn't complete that admin action."))
     }
   }
 
@@ -118,9 +116,9 @@ export function SuperAdminPage() {
     return (
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <h1 className="text-lg font-semibold text-ink">Super Admin</h1>
-        <p className="mt-3 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
-          403 — SUPER_ADMIN role required. Clinic doctor/assistant tokens cannot
-          access platform administration.
+        <p className="mt-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
+          You don’t have permission to open Super Admin. Sign in with a
+          SUPER_ADMIN account.
         </p>
       </main>
     )

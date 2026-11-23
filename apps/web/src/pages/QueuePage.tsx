@@ -31,8 +31,10 @@ import {
 } from '../services/clinicService'
 import { getActiveTenantId } from '../services/authService'
 import { KpiCard } from '../components/layout/KpiCard'
+import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import type { Patient, QueueEntry, QueueStatus, Vitals } from '../types/clinic'
+import { toUserFacingMessage } from '../utils/userFacingError'
 
 const EMPTY_COUNTS: QueueStatusCounts = {
   WAITING: 0,
@@ -48,10 +50,6 @@ function countByStatus(entries: QueueEntry[]): QueueStatusCounts {
     counts[entry.status] += 1
   }
   return counts
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback
 }
 
 export interface QueuePageProps {
@@ -75,6 +73,12 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
   const [statusMessage, setStatusMessage] = useState(
     'Reception queue — search, register, intake, board, and history.',
   )
+  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
+
+  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
+    setStatusMessage(message)
+    setStatusTone(tone)
+  }
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -110,12 +114,16 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
     onSuccess: async (patient) => {
       setIsRegisterOpen(false)
       await queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] })
-      setStatusMessage(
+      setStatus(
         `Registered ${patient.fullName} (${patient.clinicPatientCode}).`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(errorMessage(error, 'Failed to register patient'))
+      setStatus(
+        toUserFacingMessage(error, "Couldn't register the patient."),
+        'error',
+      )
     },
   })
 
@@ -124,12 +132,16 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
     onSuccess: async (entry) => {
       setQueuePatient(null)
       await invalidateQueue()
-      setStatusMessage(
+      setStatus(
         `Added ${entry.patient.fullName} as ${entry.tokenNumber} (${entry.visitType.replace('_', '-')}).`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(errorMessage(error, 'Failed to add patient to queue'))
+      setStatus(
+        toUserFacingMessage(error, "Couldn't add the patient to the queue."),
+        'error',
+      )
     },
   })
 
@@ -144,12 +156,16 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
     }) => updateQueueStatus(TENANT_ID, queueEntryId, status),
     onSuccess: async (entry) => {
       await invalidateQueue()
-      setStatusMessage(
+      setStatus(
         `${entry.tokenNumber} → ${entry.status.replaceAll('_', ' ').toLowerCase()}.`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(errorMessage(error, 'Failed to update queue status'))
+      setStatus(
+        toUserFacingMessage(error, "Couldn't update the queue status."),
+        'error',
+      )
     },
   })
 
@@ -164,10 +180,13 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
     }) => updateQueueVitals(TENANT_ID, queueEntryId, vitals),
     onSuccess: async (entry) => {
       await invalidateQueue()
-      setStatusMessage(`Updated vitals for ${entry.tokenNumber}.`)
+      setStatus(`Updated vitals for ${entry.tokenNumber}.`, 'success')
     },
     onError: (error: unknown) => {
-      setStatusMessage(errorMessage(error, 'Failed to update vitals'))
+      setStatus(
+        toUserFacingMessage(error, "Couldn't update vitals."),
+        'error',
+      )
     },
   })
 
@@ -216,7 +235,10 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
             if (active) {
               onOpenConsultation?.(active.id)
             } else {
-              setStatusMessage('No queue patient available for consultation.')
+              setStatus(
+                'No queue patient available for consultation.',
+                'neutral',
+              )
             }
           }}
           className="cp-btn"
@@ -304,9 +326,7 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
         </div>
       </div>
 
-      <p className="text-sm text-muted" role="status">
-        {statusMessage}
-      </p>
+      <StatusBanner message={statusMessage} tone={statusTone} />
       <RegisterPatientDrawer
         open={isRegisterOpen}
         onClose={() => setIsRegisterOpen(false)}

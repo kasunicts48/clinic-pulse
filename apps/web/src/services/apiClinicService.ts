@@ -104,22 +104,40 @@ function requireAuthConfig(tenantId: string): ApiClinicConfig {
   }
 }
 
+function readErrorDetail(
+  body: { message?: string | string[] } | null,
+  fallback: string,
+): string {
+  if (!body) return fallback
+  if (Array.isArray(body.message)) return body.message.join(', ')
+  if (typeof body.message === 'string') return body.message
+  return fallback
+}
+
 async function apiRequest<T>(
   tenantId: string,
   path: string,
   init?: RequestInit,
 ): Promise<T> {
   const config = requireAuthConfig(tenantId)
-  const response = await fetch(`${config.baseUrl}${path}`, {
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.accessToken}`,
-      'x-tenant-id': config.tenantId,
-      ...(init?.headers ?? {}),
-    },
-  })
+  let response: Response
+  try {
+    response = await fetch(`${config.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.accessToken}`,
+        'x-tenant-id': config.tenantId,
+        ...(init?.headers ?? {}),
+      },
+    })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
+    throw new ApiError(0, 'Failed to fetch')
+  }
 
   if (!response.ok) {
     let detail = response.statusText
@@ -127,11 +145,7 @@ async function apiRequest<T>(
       const body = (await response.json()) as {
         message?: string | string[]
       }
-      if (Array.isArray(body.message)) {
-        detail = body.message.join(', ')
-      } else if (typeof body.message === 'string') {
-        detail = body.message
-      }
+      detail = readErrorDetail(body, detail)
     } catch {
       // keep statusText
     }
@@ -140,13 +154,7 @@ async function apiRequest<T>(
       window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
     }
 
-    const prefix =
-      response.status === 403
-        ? 'Forbidden'
-        : response.status === 401
-          ? 'Unauthorized'
-          : `API ${response.status}`
-    throw new ApiError(response.status, `${prefix}: ${detail}`)
+    throw new ApiError(response.status, detail)
   }
 
   if (response.status === 204) {
@@ -597,27 +605,37 @@ export async function exportTenantData(
   format: TenantExportFormat,
 ): Promise<TenantExportFile> {
   const config = requireAuthConfig(tenantId)
-  const response = await fetch(
-    `${config.baseUrl}/governance/export?format=${encodeURIComponent(format)}`,
-    {
-      headers: {
-        Accept: '*/*',
-        Authorization: `Bearer ${config.accessToken}`,
-        'x-tenant-id': config.tenantId,
+  let response: Response
+  try {
+    response = await fetch(
+      `${config.baseUrl}/governance/export?format=${encodeURIComponent(format)}`,
+      {
+        headers: {
+          Accept: '*/*',
+          Authorization: `Bearer ${config.accessToken}`,
+          'x-tenant-id': config.tenantId,
+        },
       },
-    },
-  )
+    )
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
+    throw new ApiError(0, 'Failed to fetch')
+  }
 
   if (!response.ok) {
     let detail = response.statusText
     try {
       const body = (await response.json()) as { message?: string | string[] }
-      if (Array.isArray(body.message)) detail = body.message.join(', ')
-      else if (typeof body.message === 'string') detail = body.message
+      detail = readErrorDetail(body, detail)
     } catch {
       // keep statusText
     }
-    throw new Error(`API ${response.status}: ${detail}`)
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+    }
+    throw new ApiError(response.status, detail)
   }
 
   const disposition = response.headers.get('content-disposition') ?? ''

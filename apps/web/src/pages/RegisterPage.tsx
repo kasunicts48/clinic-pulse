@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { BrandMark } from '../components/layout/BrandMark'
 import { useAuth } from '../hooks/useAuth'
+import { toUserFacingMessage } from '../utils/userFacingError'
 
 export interface RegisterPageProps {
   onGoLogin: () => void
@@ -43,7 +44,12 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
         doctorSlmcNumber: form.doctorSlmcNumber || undefined,
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed')
+      setError(
+        toUserFacingMessage(
+          err,
+          "Couldn't register the clinic. Please check the form and try again.",
+        ),
+      )
     } finally {
       setPending(false)
     }

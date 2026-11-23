@@ -10,7 +10,7 @@ import type {
   UpdateDrugCatalogItemInput,
   UpdateSubscriptionPlanInput,
 } from '../types/clinic'
-import { getApiClinicConfig } from './apiClinicService'
+import { ApiError, getApiClinicConfig } from './apiClinicService'
 
 async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const config = getApiClinicConfig()
@@ -29,13 +29,21 @@ async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
     headers['x-tenant-id'] = config.tenantId
   }
 
-  const response = await fetch(`${config.baseUrl}${path}`, {
-    ...init,
-    headers: {
-      ...headers,
-      ...(init?.headers as Record<string, string> | undefined),
-    },
-  })
+  let response: Response
+  try {
+    response = await fetch(`${config.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        ...headers,
+        ...(init?.headers as Record<string, string> | undefined),
+      },
+    })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
+    throw new ApiError(0, 'Failed to fetch')
+  }
 
   if (!response.ok) {
     let detail = response.statusText
@@ -55,17 +63,7 @@ async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent('clinicpulse:unauthorized'))
     }
-    const prefix =
-      response.status === 403
-        ? 'Forbidden'
-        : response.status === 401
-          ? 'Unauthorized'
-          : `API ${response.status}`
-    const error = new Error(`${prefix}: ${detail}`) as Error & {
-      status?: number
-    }
-    error.status = response.status
-    throw error
+    throw new ApiError(response.status, detail)
   }
 
   if (response.status === 204) {

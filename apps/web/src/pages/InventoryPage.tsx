@@ -7,6 +7,7 @@ import {
   type StockEntryMode,
   type StockEntryPayload,
 } from '../components/inventory/StockEntryModal'
+import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import { getActiveTenantId } from '../services/authService'
 import {
@@ -18,7 +19,7 @@ import {
 } from '../services/clinicService'
 import type { InventoryItem } from '../types/clinic'
 import { getExpiryRisk, isLowStock } from '../utils/inventoryStock'
-
+import { toUserFacingMessage } from '../utils/userFacingError'
 
 type InventoryFilter = 'ALL' | 'LOW' | 'EXPIRED' | 'D30' | 'D60' | 'D90'
 
@@ -34,6 +35,12 @@ export function InventoryPage() {
   const [statusMessage, setStatusMessage] = useState(
     'Dispensary inventory — expiry and reorder alerts are highlighted.',
   )
+  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
+
+  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
+    setStatusMessage(message)
+    setStatusTone(tone)
+  }
 
   const inventoryQuery = useQuery({
     queryKey: ['inventory', TENANT_ID],
@@ -89,15 +96,15 @@ export function InventoryPage() {
     },
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ['inventory', TENANT_ID] })
-      setStatusMessage(
+      setStatus(
         `Catalog import: ${result.imported} added, ${result.skipped} skipped (batch ${result.batchNumber}).`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error
-          ? error.message
-          : 'Failed to import master drug catalog',
+      setStatus(
+        toUserFacingMessage(error, "Couldn't import the drug catalog."),
+        'error',
       )
     },
   })
@@ -144,13 +151,15 @@ export function InventoryPage() {
       setModalOpen(false)
       setEditingItem(null)
       await queryClient.invalidateQueries({ queryKey: ['inventory', TENANT_ID] })
-      setStatusMessage(
+      setStatus(
         `Saved ${item.brandName} (${item.genericName}) — stock ${item.looseStockQuantity}.`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error ? error.message : 'Failed to save inventory item',
+      setStatus(
+        toUserFacingMessage(error, "Couldn't save the inventory item."),
+        'error',
       )
     },
   })
@@ -253,9 +262,11 @@ export function InventoryPage() {
             Pack ↔ loose conversion applies on intake and IN_HOUSE dispense.
             Expired and ≤30-day batches are highlighted in the table.
           </p>
-          <p className="mt-3 text-sm text-muted" role="status">
-            {statusMessage}
-          </p>
+          <StatusBanner
+            className="mt-3"
+            message={statusMessage}
+            tone={statusTone}
+          />
         </aside>
       </div>
 

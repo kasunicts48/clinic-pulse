@@ -26,6 +26,8 @@ import {
 } from '../services/clinicService'
 import type { PrescriptionItem, QueueEntry } from '../types/clinic'
 import { matchClinicalSafetyAlerts } from '../utils/clinicalSafety'
+import { toUserFacingMessage } from '../utils/userFacingError'
+import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 
 
 const EMPTY_FORM: ConsultationFormValues = {
@@ -76,6 +78,11 @@ export function ConsultationPage({
   const [statusMessage, setStatusMessage] = useState(
     'Chart and prescribe — safety alerts block finalize until acknowledged.',
   )
+  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
+  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
+    setStatusMessage(message)
+    setStatusTone(tone)
+  }
   const [activeEntryId, setActiveEntryId] = useState<string | null>(
     preferredQueueEntryId,
   )
@@ -118,14 +125,13 @@ export function ConsultationPage({
     onSuccess: (applied) => {
       setForm((prev) => ({ ...prev, diagnosis: applied.diagnosis }))
       setPrescriptionItems(applied.items)
-      setStatusMessage(
+      setStatus(
         `Applied template “${applied.name}” — review and adjust before finalize.`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error ? error.message : 'Failed to apply template',
-      )
+      setStatus(toUserFacingMessage(error, "Couldn't apply the template."), 'error')
     },
   })
 
@@ -149,15 +155,15 @@ export function ConsultationPage({
         diagnosis: snapshot.diagnosis || prev.diagnosis,
       }))
       setPrescriptionItems(snapshot.items)
-      setStatusMessage(
+      setStatus(
         `Repeated prescription from ${snapshot.visitDate} — review before finalize.`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error
-          ? error.message
-          : 'Failed to repeat last prescription',
+      setStatus(
+        toUserFacingMessage(error, "Couldn't repeat the last prescription."),
+        'error',
       )
     },
   })
@@ -188,14 +194,13 @@ export function ConsultationPage({
     onSuccess: async (consultation) => {
       await queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] })
       await queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] })
-      setStatusMessage(
+      setStatus(
         `Consultation saved — ${consultation.items.length} Rx item(s) sent to READY_FOR_DISPENSING.`,
+        'success',
       )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
-        error instanceof Error ? error.message : 'Failed to finalize consultation',
-      )
+      setStatus(toUserFacingMessage(error, "Couldn't finalize the consultation."), 'error')
     },
   })
 
@@ -346,7 +351,7 @@ export function ConsultationPage({
                     tenant_id: TENANT_ID,
                   },
                 ])
-                setStatusMessage(
+                setStatus(
                   `Pediatric dose applied: ${draft.medicineName} ${draft.dosage} ${draft.frequency}.`,
                 )
               }}
@@ -362,9 +367,11 @@ export function ConsultationPage({
               onAcknowledgedChange={setSafetyAcknowledged}
             />
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
-              <p className="text-sm text-muted" role="status">
-                {statusMessage}
-              </p>
+              <StatusBanner
+                message={statusMessage}
+                tone={statusTone}
+                className="min-w-0 flex-1"
+              />
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -380,7 +387,7 @@ export function ConsultationPage({
                   onClick={() => {
                     void (async () => {
                       if (!canFinalize) {
-                        setStatusMessage(
+                        setStatus(
                           'Acknowledge clinical safety alerts before finalizing.',
                         )
                         return

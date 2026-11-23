@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { KpiCard } from '../components/layout/KpiCard'
+import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import { getActiveTenantId } from '../services/authService'
 import {
@@ -18,6 +19,7 @@ import type {
   UserRole,
 } from '../types/clinic'
 import { formatLkr } from '../utils/inventoryStock'
+import { toUserFacingMessage } from '../utils/userFacingError'
 
 type SummaryRole = Extract<UserRole, 'CLINIC_DOCTOR' | 'CLINIC_ASSISTANT'>
 
@@ -54,6 +56,7 @@ export function ClinicSummaryPage() {
   const [period, setPeriod] = useState<ClinicSummaryPeriod>('DAILY')
   const [activeRole, setActiveRole] = useState<SummaryRole>('CLINIC_DOCTOR')
   const [exportMessage, setExportMessage] = useState('')
+  const [exportTone, setExportTone] = useState<StatusTone>('neutral')
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -99,14 +102,16 @@ export function ClinicSummaryPage() {
       setExportMessage(
         `Exported ${file.filename} (PDPA ownership package). Audit log updated.`,
       )
+      setExportTone('success')
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', TENANT_ID],
       })
     },
     onError: (error: unknown) => {
       setExportMessage(
-        error instanceof Error ? error.message : 'Export failed',
+        toUserFacingMessage(error, "Couldn't export clinic data."),
       )
+      setExportTone('error')
     },
   })
 
@@ -369,9 +374,11 @@ export function ClinicSummaryPage() {
             ))}
           </div>
           {exportMessage ? (
-            <p className="mt-2 text-sm text-muted" role="status">
-              {exportMessage}
-            </p>
+            <StatusBanner
+              className="mt-2"
+              message={exportMessage}
+              tone={exportTone}
+            />
           ) : null}
 
           <div className="mt-4 border-t border-border pt-3">
