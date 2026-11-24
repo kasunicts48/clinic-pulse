@@ -79,10 +79,7 @@ export function PatientSearchPanel({
     query.trim().length > 0 && !isSearching && results.length === 0
 
   return (
-    <section
-      className="rounded-lg border border-border bg-surface shadow-sm"
-      aria-label="Patient search"
-    >
+    <section className="cp-card" aria-label="Patient search">
       <div className="border-b border-border px-4 py-3">
         <label htmlFor={inputId} className="sr-only">
           Search patients by name, mobile, NIC, or clinic patient ID
@@ -104,7 +101,7 @@ export function PatientSearchPanel({
             spellCheck={false}
             aria-controls={listId}
             aria-autocomplete="list"
-            className="w-full rounded-lg border border-border-strong bg-surface py-3 pr-24 pl-10 text-base text-ink outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20"
+            className="cp-input py-3 pr-24 pl-10"
           />
           <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
             {query ? (
@@ -114,7 +111,7 @@ export function PatientSearchPanel({
                   onQueryChange('')
                   inputRef.current?.focus()
                 }}
-                className="inline-flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-surface-muted hover:text-ink"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded text-muted transition hover:bg-surface-muted hover:text-ink active:scale-95"
                 aria-label="Clear search"
               >
                 <X className="h-4 w-4" aria-hidden="true" />

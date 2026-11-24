@@ -37,7 +37,7 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false)
 
   return (
-    <div className="flex min-h-svh bg-canvas text-ink">
+    <div className="flex min-h-svh gap-0 bg-canvas text-ink">
       <AppSidebar
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((value) => !value)}
@@ -50,16 +50,20 @@ export function AppShell({
         badges={badges}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader
-          title={title}
-          subtitle={subtitle}
-          role={role}
-          userName={userName}
-          actions={headerActions}
-          onLogout={onLogout}
-        />
-        {banner}
-        <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+        <div className="cp-main-frame">
+          <AppHeader
+            title={title}
+            subtitle={subtitle}
+            role={role}
+            userName={userName}
+            actions={headerActions}
+            onLogout={onLogout}
+          />
+          {banner}
+          <main className="min-h-0 flex-1 overflow-auto bg-canvas/40">
+            {children}
+          </main>
+        </div>
       </div>
     </div>
   )

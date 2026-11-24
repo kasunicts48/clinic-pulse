@@ -49,7 +49,7 @@ const VIEW_META: Record<
   },
   dispensing: {
     title: 'Dispensing',
-    subtitle: 'Fill IN_HOUSE Rx, substitutions, and billing',
+    subtitle: 'Fill in-house Rx, substitutions, and billing',
   },
   summary: {
     title: 'Clinic summary',

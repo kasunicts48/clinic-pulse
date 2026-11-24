@@ -5,6 +5,12 @@ import type {
   SubscriptionPayment,
   SubscriptionPlan,
 } from '../../types/clinic'
+import {
+  humanizeCode,
+  subscriptionPaymentMethodLabel,
+  subscriptionPaymentStatusLabel,
+  subscriptionStatusLabel,
+} from '../../utils/displayLabels'
 
 export interface SubscriptionBillingPanelProps {
   subscription?: ClinicSubscription
@@ -61,13 +67,13 @@ export function SubscriptionBillingPanel({
     paidPlans.find((plan) => plan.code === planCode) ?? paidPlans[0]
 
   return (
-    <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[1.1fr_0.9fr]">
-      <section className="space-y-4">
+    <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <section className="space-y-3.5">
         <header>
-          <h2 className="text-lg font-semibold text-ink">
+          <h2 className="text-lg font-bold tracking-tight text-ink">
             Subscription & billing
           </h2>
-          <p className="mt-1 text-sm text-muted">
+          <p className="cp-section-sub mt-1">
             Choose a plan, submit a bank transfer slip/reference for admin
             approval, or open card checkout. Invoices and receipts are generated
             automatically.
@@ -75,19 +81,19 @@ export function SubscriptionBillingPanel({
         </header>
 
         {subscription ? (
-          <div className="rounded-lg border border-border bg-surface p-4 text-sm">
-            <p className="font-medium text-ink">
+          <div className="cp-card p-3.5 text-sm">
+            <p className="font-semibold text-ink">
               Current: {subscription.plan.name}{' '}
-              <span className="font-mono text-xs text-muted">
-                ({subscription.status})
+              <span className="text-xs font-medium text-muted">
+                ({subscriptionStatusLabel(subscription.status)})
               </span>
             </p>
-            <p className="mt-1 text-muted">
+            <p className="mt-1.5 text-muted">
               Writes{' '}
               {subscription.writeAccessAllowed ? (
-                <span className="font-medium text-emerald-700">allowed</span>
+                <span className="font-semibold text-emerald-700">allowed</span>
               ) : (
-                <span className="font-medium text-red-700">
+                <span className="font-semibold text-red-700">
                   blocked — read/export only
                 </span>
               )}
@@ -96,17 +102,17 @@ export function SubscriptionBillingPanel({
         ) : null}
 
         {errorMessage ? (
-          <p className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm text-danger">
             {errorMessage}
           </p>
         ) : null}
         {statusMessage ? (
-          <p className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          <p className="rounded-2xl border border-emerald-200 bg-success-soft px-4 py-2.5 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {paidPlans.map((plan) => {
             const selected = plan.code === selectedPlan?.code
             return (
@@ -114,21 +120,21 @@ export function SubscriptionBillingPanel({
                 key={plan.id}
                 type="button"
                 onClick={() => setPlanCode(plan.code)}
-                className={`rounded-lg border p-4 text-left transition ${
+                className={`cursor-pointer rounded-2xl border p-3.5 text-left transition duration-200 active:scale-[0.99] ${
                   selected
-                    ? 'border-accent bg-accent text-white dark:text-gray-950'
-                    : 'border-border bg-surface text-ink hover:border-border-strong'
+                    ? 'border-accent bg-accent text-white shadow-sm dark:text-slate-950'
+                    : 'border-border bg-surface text-ink hover:border-border-strong hover:bg-surface-muted'
                 }`}
               >
                 <p className="text-sm font-semibold">{plan.name}</p>
                 <p
-                  className={`mt-1 text-xs ${selected ? 'text-white/80' : 'text-muted'}`}
+                  className={`mt-1 text-xs leading-snug ${selected ? 'text-white/80' : 'text-muted'}`}
                 >
                   {plan.description}
                 </p>
-                <p className="mt-3 text-base font-semibold">
+                <p className="cp-tabular mt-2.5 text-base font-bold">
                   {money(plan.priceMonthly, plan.currency)}
-                  <span className="text-xs font-normal opacity-80"> / mo</span>
+                  <span className="text-xs font-medium opacity-80"> / mo</span>
                 </p>
               </button>
             )
@@ -136,7 +142,7 @@ export function SubscriptionBillingPanel({
         </div>
 
         <form
-          className="space-y-3 rounded-lg border border-border bg-surface p-4"
+          className="cp-card space-y-3 p-3.5"
           onSubmit={(event) => {
             event.preventDefault()
             if (!selectedPlan) return
@@ -152,40 +158,40 @@ export function SubscriptionBillingPanel({
           <h3 className="text-base font-semibold text-ink">
             Bank transfer (manual approval)
           </h3>
-          <label className="block text-sm font-medium text-ink-secondary">
+          <label className="cp-label">
             Transfer reference
             <input
               required
               minLength={3}
               value={bankReference}
               onChange={(event) => setBankReference(event.target.value)}
-              className="mt-1 w-full rounded-md border border-border-strong px-3 py-2 text-sm"
+              className="cp-input mt-1.5"
               placeholder="e.g. BOC-REF-88421"
             />
           </label>
-          <label className="block text-sm font-medium text-ink-secondary">
+          <label className="cp-label">
             Slip URL (optional)
             <input
               value={slipUrl}
               onChange={(event) => setSlipUrl(event.target.value)}
-              className="mt-1 w-full rounded-md border border-border-strong px-3 py-2 text-sm"
+              className="cp-input mt-1.5"
               placeholder="https://…"
             />
           </label>
-          <label className="block text-sm font-medium text-ink-secondary">
+          <label className="cp-label">
             Note (optional)
             <textarea
               value={payerNote}
               onChange={(event) => setPayerNote(event.target.value)}
               rows={2}
-              className="mt-1 w-full rounded-md border border-border-strong px-3 py-2 text-sm"
+              className="cp-input mt-1.5"
             />
           </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <button
               type="submit"
               disabled={isBusy || !selectedPlan}
-              className="rounded-md bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+              className="cp-btn-primary"
             >
               Submit transfer for approval
               {selectedPlan
@@ -198,7 +204,7 @@ export function SubscriptionBillingPanel({
               onClick={() =>
                 selectedPlan && onCreateCheckout(selectedPlan.code)
               }
-              className="rounded-md border border-border-strong bg-surface px-3 py-2 text-xs font-medium text-ink disabled:opacity-50"
+              className="cp-btn"
             >
               Pay by card (checkout)
             </button>
@@ -206,22 +212,21 @@ export function SubscriptionBillingPanel({
         </form>
       </section>
 
-      <aside className="space-y-4">
-        <section className="rounded-lg border border-border bg-surface p-4">
-          <h3 className="text-base font-semibold text-ink">
-            Recent payments
-          </h3>
-          <ul className="mt-3 space-y-2">
+      <aside className="space-y-3.5">
+        <section className="cp-card p-3.5">
+          <h3 className="cp-section-title">Recent payments</h3>
+          <ul className="mt-3 space-y-2.5">
             {payments.length === 0 ? (
               <li className="text-sm text-muted">No payments yet.</li>
             ) : (
               payments.slice(0, 8).map((payment) => (
                 <li
                   key={payment.id}
-                  className="rounded border border-border bg-canvas px-3 py-2 text-xs text-ink-secondary"
+                  className="rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs text-ink-secondary"
                 >
                   <p className="font-medium">
-                    {payment.method} · {payment.status}
+                    {subscriptionPaymentMethodLabel(payment.method)} ·{' '}
+                    {subscriptionPaymentStatusLabel(payment.status)}
                   </p>
                   <p>
                     {money(payment.amount, payment.currency)}
@@ -238,10 +243,8 @@ export function SubscriptionBillingPanel({
           </ul>
         </section>
 
-        <section className="rounded-lg border border-border bg-surface p-4">
-          <h3 className="text-base font-semibold text-ink">
-            Invoices & receipts
-          </h3>
+        <section className="cp-card p-3.5">
+          <h3 className="cp-section-title">Invoices & receipts</h3>
           <ul className="mt-3 space-y-2">
             {invoices.length === 0 ? (
               <li className="text-sm text-muted">No invoices yet.</li>
@@ -252,7 +255,7 @@ export function SubscriptionBillingPanel({
                   className="rounded border border-border bg-canvas px-3 py-2 text-xs text-ink-secondary"
                 >
                   <p className="font-medium">
-                    {invoice.type} · {invoice.number}
+                    {humanizeCode(invoice.type)} · {invoice.number}
                   </p>
                   <p>
                     {money(invoice.amount, invoice.currency)} · issued{' '}

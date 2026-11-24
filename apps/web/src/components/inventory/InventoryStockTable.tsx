@@ -13,19 +13,35 @@ export interface InventoryStockTableProps {
   onEditItem: (item: InventoryItem) => void
 }
 
-function expiryBadgeClass(level: ExpiryRiskLevel): string {
+function expiryFlagClass(level: ExpiryRiskLevel): string {
   switch (level) {
     case 'EXPIRED':
-      return 'border-red-700 bg-red-600 text-white'
+      return 'border-red-600/30 bg-red-600 text-white'
     case 'D30':
-      return 'border-red-400 bg-red-100 text-red-900'
+      return 'border-red-300 bg-red-100 text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200'
     case 'D60':
-      return 'border-orange-400 bg-orange-100 text-orange-950'
+      return 'border-orange-300 bg-orange-100 text-orange-900 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100'
     case 'D90':
-      return 'border-amber-400 bg-amber-100 text-amber-950'
+      return 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
     case 'OK':
-      return 'border-border bg-canvas text-muted'
+      return 'border-border bg-surface-muted text-muted'
   }
+}
+
+function Flag({
+  label,
+  className,
+}: {
+  label: string
+  className: string
+}) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap ${className}`}
+    >
+      {label}
+    </span>
+  )
 }
 
 export function InventoryStockTable({
@@ -35,7 +51,7 @@ export function InventoryStockTable({
 }: InventoryStockTableProps) {
   if (isLoading) {
     return (
-      <p className="rounded-lg border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
+      <p className="cp-card px-4 py-8 text-center text-sm text-muted">
         Loading inventory…
       </p>
     )
@@ -43,94 +59,125 @@ export function InventoryStockTable({
 
   if (items.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-border-strong bg-surface px-4 py-8 text-center text-sm text-muted">
+      <p className="cp-card border-dashed px-4 py-8 text-center text-sm text-muted">
         No inventory items match this filter.
       </p>
     )
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border bg-surface shadow-sm">
+    <div className="cp-card overflow-x-auto">
       <table className="min-w-full text-left text-sm">
-        <thead className="border-b border-border bg-canvas text-sm tracking-wide text-muted uppercase">
+        <thead className="sticky top-0 z-10 border-b border-border bg-surface-muted/80 text-[11px] tracking-wider text-muted uppercase backdrop-blur">
           <tr>
-            <th className="px-3 py-2 font-semibold">Generic</th>
-            <th className="px-3 py-2 font-semibold">Brand</th>
-            <th className="px-3 py-2 font-semibold">Strength</th>
-            <th className="px-3 py-2 font-semibold">Form</th>
-            <th className="px-3 py-2 font-semibold">Batch</th>
-            <th className="px-3 py-2 font-semibold">Expiry</th>
-            <th className="px-3 py-2 font-semibold">Stock</th>
-            <th className="px-3 py-2 font-semibold">Cost</th>
-            <th className="px-3 py-2 font-semibold">Selling</th>
-            <th className="px-3 py-2 font-semibold">Flags</th>
-            <th className="px-3 py-2 font-semibold"> </th>
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+              Medicine
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+              Strength
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+              Form
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+              Batch
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+              Expiry
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+              Stock
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+              Cost
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+              Selling
+            </th>
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
+              Flags
+            </th>
+            <th className="px-3 py-2.5 font-semibold"> </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
-          {items.map((item) => {
+        <tbody>
+          {items.map((item, index) => {
             const expiry = getExpiryRisk(item.expiryDate)
             const low = isLowStock(item)
+            const rowTone =
+              expiry.level === 'EXPIRED'
+                ? 'bg-red-50/70 dark:bg-red-950/20'
+                : low
+                  ? 'bg-amber-50/50 dark:bg-amber-950/15'
+                  : index % 2 === 0
+                    ? 'bg-surface'
+                    : 'bg-canvas/60'
+
             return (
               <tr
                 key={item.id}
-                className={
-                  expiry.level === 'EXPIRED'
-                    ? 'bg-red-50/80'
-                    : low
-                      ? 'bg-amber-50/40'
-                      : 'bg-surface'
-                }
+                className={`border-b border-border/80 transition-colors hover:bg-accent-soft/40 ${rowTone}`}
               >
-                <td className="px-3 py-2 font-medium text-ink">
-                  {item.genericName}
+                <td className="max-w-[14rem] px-3 py-2.5">
+                  <p className="truncate whitespace-nowrap font-semibold text-ink">
+                    {item.brandName}
+                  </p>
+                  <p className="truncate whitespace-nowrap text-xs text-muted">
+                    {item.genericName}
+                  </p>
                 </td>
-                <td className="px-3 py-2 text-ink">{item.brandName}</td>
-                <td className="px-3 py-2 text-ink-secondary">{item.strength}</td>
-                <td className="px-3 py-2 text-ink-secondary">{item.dosageForm}</td>
-                <td className="px-3 py-2 font-mono text-xs text-ink-secondary">
+                <td className="whitespace-nowrap px-3 py-2.5 font-medium text-ink-secondary">
+                  {item.strength}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-ink-secondary">
+                  {item.dosageForm}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs font-medium text-ink">
                   {item.batchNumber}
                 </td>
-                <td className="px-3 py-2">
-                  <div className="space-y-1">
-                    <p className="tabular-nums text-ink">{item.expiryDate}</p>
-                    <span
-                      className={`inline-flex rounded border px-2 py-1 text-sm font-semibold ${expiryBadgeClass(expiry.level)}`}
-                    >
-                      {expiry.label}
-                    </span>
-                  </div>
+                <td className="whitespace-nowrap px-3 py-2.5">
+                  <span className="cp-tabular font-medium text-ink">
+                    {item.expiryDate}
+                  </span>
                 </td>
-                <td className="px-3 py-2.5 text-sm text-ink-secondary">
+                <td className="whitespace-nowrap px-3 py-2.5 text-xs text-ink-secondary">
                   {formatPackLooseBreakdown(item)}
                 </td>
-                <td className="px-3 py-2 tabular-nums text-ink">
+                <td className="cp-tabular whitespace-nowrap px-3 py-2.5 text-right font-medium text-ink">
                   {formatLkr(item.unitCostPerLoose)}
                 </td>
-                <td className="px-3 py-2 tabular-nums text-ink">
+                <td className="cp-tabular whitespace-nowrap px-3 py-2.5 text-right font-semibold text-ink">
                   {formatLkr(item.sellingPricePerLoose)}
                 </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-1">
-                    {low ? (
-                      <span className="rounded border border-amber-500 bg-amber-100 px-2 py-1 text-sm font-semibold text-amber-950">
-                        Low stock
-                      </span>
+                <td className="whitespace-nowrap px-3 py-2.5">
+                  <div className="flex flex-nowrap gap-1">
+                    {expiry.level !== 'OK' ? (
+                      <Flag
+                        label={expiry.label}
+                        className={expiryFlagClass(expiry.level)}
+                      />
                     ) : null}
-                    {expiry.level === 'EXPIRED' ? (
-                      <span className="rounded border border-red-700 bg-red-600 px-2 py-1 text-sm font-semibold text-white">
-                        Expired batch
-                      </span>
+                    {low ? (
+                      <Flag
+                        label="Low stock"
+                        className="border-amber-400/60 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+                      />
+                    ) : null}
+                    {expiry.level === 'OK' && !low ? (
+                      <Flag
+                        label="OK"
+                        className="border-border bg-surface-muted text-muted"
+                      />
                     ) : null}
                   </div>
                 </td>
-                <td className="px-3 py-2">
+                <td className="whitespace-nowrap px-3 py-2.5">
                   <button
                     type="button"
                     onClick={() => onEditItem(item)}
-                    className="rounded border border-border-strong bg-surface px-2.5 py-1.5 text-sm font-medium text-ink-secondary hover:bg-canvas"
+                    className="cp-btn !min-h-8 !px-2.5 !py-1 text-xs"
                   >
-                    Edit stock
+                    Edit
                   </button>
                 </td>
               </tr>

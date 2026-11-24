@@ -9,6 +9,10 @@ import type {
   PrescriptionItem,
   TenantClinic,
 } from '../../types/clinic'
+import {
+  paymentModeLabel,
+  paymentStatusLabel,
+} from '../../utils/displayLabels'
 import { formatLkr } from '../../utils/inventoryStock'
 import '../print/clinical-print.css'
 
@@ -234,7 +238,7 @@ export function IntegratedBillModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex max-h-[min(94vh,52rem)] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-xl"
+        className="relative z-10 flex max-h-[min(94vh,52rem)] w-full max-w-3xl flex-col overflow-hidden rounded-[1.25rem] border border-border bg-surface shadow-xl"
       >
         <div className="clinical-print-no-print flex items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div>
@@ -242,7 +246,7 @@ export function IntegratedBillModal({
               Integrated bill
             </h2>
             <p className="text-sm text-muted">
-              Consultation + procedures + IN_HOUSE medicines
+              Consultation + procedures + in-house medicines
             </p>
           </div>
           <button
@@ -293,11 +297,11 @@ export function IntegratedBillModal({
 
           <div className="rounded-md border border-border">
             <div className="border-b border-border bg-canvas px-3 py-2 text-xs font-semibold tracking-wide text-muted uppercase">
-              IN_HOUSE medicines
+              In-house medicines
             </div>
             {medicineLines.length === 0 ? (
               <p className="px-3 py-4 text-sm text-muted">
-                No IN_HOUSE medicines on this consultation.
+                No in-house medicines on this consultation.
               </p>
             ) : (
               <table className="min-w-full text-left text-sm">
@@ -390,7 +394,8 @@ export function IntegratedBillModal({
                   {formatLkr(totalAmount)}
                 </p>
                 <p className="text-xs text-white/70">
-                  Balance due: {formatLkr(balanceDue)} · {paymentStatus}
+                  Balance due: {formatLkr(balanceDue)} ·{' '}
+                  {paymentStatusLabel(paymentStatus)}
                 </p>
               </div>
             </div>
@@ -474,13 +479,13 @@ export function IntegratedBillModal({
                 <span className="tabular-nums">{formatLkr(totalAmount)}</span>
               </p>
               <p className="flex justify-between">
-                <span>Paid ({paymentMode})</span>
+                <span>Paid ({paymentModeLabel(paymentMode)})</span>
                 <span className="tabular-nums">{formatLkr(paidAmountValue)}</span>
               </p>
               <p className="flex justify-between">
                 <span>Balance / Status</span>
                 <span className="tabular-nums">
-                  {formatLkr(balanceDue)} · {paymentStatus}
+                  {formatLkr(balanceDue)} · {paymentStatusLabel(paymentStatus)}
                 </span>
               </p>
             </div>

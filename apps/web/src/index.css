@@ -3,14 +3,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-canvas: #f9fafb;
+  --color-canvas: #f8fafc;
   --color-surface: #ffffff;
-  --color-surface-muted: #f3f4f6;
-  --color-border: #e5e7eb;
-  --color-border-strong: #d1d5db;
-  --color-ink: #111827;
-  --color-ink-secondary: #374151;
-  --color-muted: #6b7280;
+  --color-surface-muted: #f1f5f9;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-ink: #0f172a;
+  --color-ink-secondary: #475569;
+  --color-muted: #64748b;
   --color-accent: #0f766e;
   --color-accent-soft: #ccfbf1;
   --color-danger: #b91c1c;
@@ -19,18 +19,21 @@
   --color-warning-soft: #fffbeb;
   --color-success: #047857;
   --color-success-soft: #ecfdf5;
-  --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans:
+    "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --shadow-card: 0 4px 20px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 8px 28px rgba(15, 23, 42, 0.07);
 }
 
 .dark {
-  --color-canvas: #030712;
+  --color-canvas: #0b1220;
   --color-surface: #111827;
-  --color-surface-muted: #1f2937;
-  --color-border: #1f2937;
-  --color-border-strong: #374151;
-  --color-ink: #f9fafb;
-  --color-ink-secondary: #e5e7eb;
-  --color-muted: #9ca3af;
+  --color-surface-muted: #1e293b;
+  --color-border: #1e293b;
+  --color-border-strong: #334155;
+  --color-ink: #f8fafc;
+  --color-ink-secondary: #cbd5e1;
+  --color-muted: #94a3b8;
   --color-accent: #2dd4bf;
   --color-accent-soft: #134e4a;
   --color-danger: #f87171;
@@ -39,6 +42,8 @@
   --color-warning-soft: #78350f;
   --color-success: #34d399;
   --color-success-soft: #064e3b;
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover: 0 8px 28px rgba(0, 0, 0, 0.35);
 }
 
 @layer base {
@@ -51,25 +56,85 @@
   }
 
   body {
-    @apply m-0 bg-canvas font-sans text-base text-ink antialiased;
+    @apply m-0 bg-canvas font-sans text-base leading-relaxed text-ink antialiased;
   }
 
   #root {
     @apply min-h-svh;
   }
+
+  /* Interactive cursors — actions vs text vs disabled */
+  button:not(:disabled):not([aria-disabled='true']),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']),
+  [role='menuitem']:not([aria-disabled='true']),
+  [role='option']:not([aria-disabled='true']),
+  [role='switch']:not([aria-disabled='true']),
+  [role='checkbox']:not([aria-disabled='true']),
+  [role='radio']:not([aria-disabled='true']),
+  summary,
+  select:not(:disabled),
+  label[for],
+  label:has(input:not(:disabled)),
+  a[href],
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  input[type='file']:not(:disabled),
+  input[type='range']:not(:disabled),
+  input[type='submit']:not(:disabled),
+  input[type='button']:not(:disabled),
+  input[type='reset']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  button[aria-disabled='true'],
+  [role='button'][aria-disabled='true'],
+  [role='tab'][aria-disabled='true'],
+  select:disabled,
+  input:disabled,
+  textarea:disabled,
+  fieldset:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not(
+      [type='range']
+    ):not([type='submit']):not([type='button']):not([type='reset']):not(
+      :disabled
+    ),
+  textarea:not(:disabled) {
+    cursor: text;
+  }
+
+  button:focus-visible,
+  [role='button']:focus-visible,
+  [role='tab']:focus-visible,
+  a[href]:focus-visible,
+  summary:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
   .cp-card {
-    @apply rounded-xl border border-border bg-surface shadow-sm;
+    @apply rounded-2xl border border-border bg-surface;
+    box-shadow: var(--shadow-card);
   }
 
   .cp-panel {
-    @apply rounded-xl border border-border bg-surface;
+    @apply rounded-2xl border border-border bg-surface;
+  }
+
+  .cp-tile {
+    @apply rounded-xl border border-border bg-surface-muted/60;
   }
 
   .cp-input {
-    @apply w-full rounded-lg border border-border-strong bg-surface px-3.5 py-2.5 text-base text-ink outline-none transition placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/20;
+    @apply w-full cursor-text rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink outline-none transition duration-200 placeholder:text-muted hover:border-border-strong focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .cp-label {
@@ -77,35 +142,69 @@
   }
 
   .cp-btn {
-    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-sm font-semibold text-ink transition duration-200 hover:border-border-strong hover:bg-surface-muted active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
   }
 
   .cp-btn-primary {
-    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-accent bg-accent px-3.5 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-950;
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-accent bg-accent px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:brightness-95 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 dark:text-slate-950;
   }
 
   .cp-btn-danger {
-    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-danger/40 bg-danger-soft px-3.5 py-2 text-sm font-medium text-danger transition hover:opacity-90 disabled:opacity-50;
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft px-3 py-1.5 text-sm font-semibold text-danger transition duration-200 hover:border-danger/50 hover:brightness-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+  }
+
+  .cp-btn-ghost {
+    @apply inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-transparent bg-transparent px-2.5 py-1.5 text-sm font-medium text-ink-secondary transition duration-200 hover:bg-surface-muted hover:text-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .cp-interactive {
+    @apply cursor-pointer transition duration-200 hover:bg-surface-muted/80 active:scale-[0.995];
+  }
+
+  .cp-chip {
+    @apply inline-flex cursor-pointer items-center rounded-xl border border-border bg-surface px-2.5 py-1 text-sm font-medium text-muted transition duration-200 hover:border-border-strong hover:bg-surface-muted hover:text-ink active:scale-[0.98];
+  }
+
+  .cp-chip-active {
+    @apply inline-flex cursor-pointer items-center rounded-xl border border-accent bg-accent px-2.5 py-1 text-sm font-semibold text-white transition duration-200 hover:brightness-95 active:scale-[0.98] dark:text-slate-950;
   }
 
   .cp-badge {
-    @apply inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-ink-secondary;
+    @apply inline-flex items-center rounded-lg border border-border bg-surface-muted/50 px-2 py-0.5 text-xs font-medium text-ink-secondary;
   }
 
   .cp-kpi {
-    @apply rounded-xl border border-border bg-surface p-4 shadow-sm;
+    @apply rounded-2xl border border-border bg-surface p-3.5 transition duration-200;
+    box-shadow: var(--shadow-card);
   }
 
   .cp-page {
-    @apply mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6;
+    @apply mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:px-5;
+  }
+
+  .cp-page-title {
+    @apply text-xl font-bold tracking-tight text-ink sm:text-2xl;
   }
 
   .cp-section-title {
-    @apply text-base font-semibold text-ink;
+    @apply text-sm font-semibold tracking-tight text-ink;
   }
 
   .cp-section-sub {
-    @apply text-sm text-muted;
+    @apply text-xs leading-relaxed text-muted;
+  }
+
+  .cp-main-frame {
+    @apply m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface sm:m-2.5;
+    box-shadow: var(--shadow-card);
+  }
+
+  .cp-card-pad {
+    @apply p-3.5 sm:p-4;
+  }
+
+  .cp-tabular {
+    font-variant-numeric: tabular-nums;
   }
 }
 

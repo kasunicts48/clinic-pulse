@@ -242,7 +242,7 @@ function MedicineAutocompleteField({
               <button
                 type="button"
                 tabIndex={-1}
-                className={`block w-full px-2.5 py-2 text-left text-sm ${
+                className={`block w-full cursor-pointer px-2.5 py-2 text-left text-sm transition duration-100 ${
                   index === activeIndex
                     ? 'bg-accent text-white dark:text-gray-950'
                     : 'text-ink hover:bg-canvas'
@@ -337,7 +337,7 @@ export function PrescriptionBuilder({
 
   return (
     <section
-      className="rounded-lg border border-border bg-surface shadow-sm"
+      className="cp-card"
       aria-label="Prescription builder"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">

@@ -62,11 +62,13 @@ function genderLabel(gender: Patient['gender']): string {
 
 function VitalChip({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border bg-surface px-2.5 py-1.5">
-      <p className="text-sm font-medium tracking-wide text-muted uppercase">
+    <div className="rounded-xl border border-border bg-surface px-3 py-2">
+      <p className="text-xs font-semibold tracking-wider text-muted uppercase">
         {label}
       </p>
-      <p className="text-base font-semibold text-ink tabular-nums">{value}</p>
+      <p className="cp-tabular mt-0.5 text-base font-semibold text-ink">
+        {value}
+      </p>
     </div>
   )
 }
@@ -154,12 +156,12 @@ export function ConsultationWorkspace({
 
   return (
     <section className="space-y-4" aria-label="Consultation workspace">
-      <header className="rounded-lg border border-border bg-surface px-4 py-3 shadow-sm">
+      <header className="cp-card px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               {tokenNumber ? (
-                <span className="rounded-md border border-accent bg-accent px-2 py-0.5 font-mono text-sm font-semibold text-white">
+                <span className="inline-flex rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white dark:text-slate-950">
                   {tokenNumber}
                 </span>
               ) : null}

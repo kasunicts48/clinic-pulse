@@ -18,13 +18,17 @@ const toneClass: Record<NonNullable<KpiCardProps['tone']>, string> = {
 export function KpiCard({ label, value, hint, tone = 'default' }: KpiCardProps) {
   return (
     <div className="cp-kpi">
-      <p className="text-sm font-medium tracking-wide text-muted uppercase">
+      <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">
         {label}
       </p>
-      <p className={`mt-2 text-3xl font-semibold tabular-nums ${toneClass[tone]}`}>
+      <p
+        className={`cp-tabular mt-1.5 text-2xl font-bold tracking-tight ${toneClass[tone]}`}
+      >
         {value}
       </p>
-      {hint ? <p className="mt-1 text-sm text-muted">{hint}</p> : null}
+      {hint ? (
+        <p className="mt-1 text-xs leading-snug text-muted">{hint}</p>
+      ) : null}
     </div>
   )
 }

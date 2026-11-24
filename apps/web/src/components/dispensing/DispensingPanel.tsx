@@ -8,6 +8,10 @@ import type {
   UserRole,
 } from '../../types/clinic'
 import type { DispensingJob } from '../../types/clinicApi'
+import {
+  dispenseSourceLabel,
+  userRoleLabel,
+} from '../../utils/displayLabels'
 
 export type SubstituteRequest = {
   consultationId: string
@@ -133,7 +137,7 @@ export function DispensingPanel({
   if (jobs.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-border-strong bg-surface px-4 py-10 text-center text-sm text-muted">
-        No patients in READY_FOR_DISPENSING.
+        No patients ready for dispensing.
       </p>
     )
   }
@@ -148,10 +152,10 @@ export function DispensingPanel({
     ) ?? []
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="rounded-lg border border-border bg-surface shadow-sm">
-        <div className="border-b border-border px-3 py-2">
-          <h2 className="text-sm font-semibold tracking-wide text-muted uppercase">
+    <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="cp-card overflow-hidden">
+        <div className="border-b border-border px-4 py-3.5">
+          <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
             Ready to dispense
           </h2>
         </div>
@@ -169,10 +173,10 @@ export function DispensingPanel({
                     setSubstituteInventoryId('')
                     setSubstituteReason('')
                   }}
-                  className={`w-full px-3 py-2.5 text-left text-sm ${
+                  className={`w-full cursor-pointer px-4 py-3 text-left text-sm transition duration-200 active:scale-[0.99] ${
                     selected
-                      ? 'bg-accent text-white dark:text-gray-950'
-                      : 'text-ink hover:bg-canvas'
+                      ? 'bg-accent text-white dark:text-slate-950'
+                      : 'text-ink hover:bg-surface-muted'
                   }`}
                 >
                   <p className="font-mono text-xs opacity-80">
@@ -192,18 +196,19 @@ export function DispensingPanel({
       </aside>
 
       {activeJob ? (
-        <section className="space-y-4">
-          <header className="rounded-lg border border-border bg-surface px-4 py-3 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-2">
+        <section className="space-y-3.5">
+          <header className="cp-card px-4 py-3">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div>
-                <h2 className="text-base font-semibold text-ink">
+                <h2 className="text-base font-bold tracking-tight text-ink">
                   {activeJob.queueEntry.patient.fullName}{' '}
-                  <span className="font-mono text-sm text-muted">
+                  <span className="font-mono text-sm font-semibold text-muted">
                     {activeJob.queueEntry.tokenNumber}
                   </span>
                 </h2>
                 <p className="text-sm text-muted">
-                  {activeJob.consultation.diagnosis} · Acting as {actorRole}
+                  {activeJob.consultation.diagnosis} · Acting as{' '}
+                  {userRoleLabel(actorRole)}
                 </p>
               </div>
               <button
@@ -218,7 +223,7 @@ export function DispensingPanel({
                       title: 'Complete dispensing?',
                       description:
                         inHouseCount > 0
-                          ? `Mark dispensing complete for ${activeJob.queueEntry.patient.fullName}. ${inHouseCount} IN_HOUSE item(s) will deduct clinic stock when billed/finalized.`
+                          ? `Mark dispensing complete for ${activeJob.queueEntry.patient.fullName}. ${inHouseCount} in-house item(s) will deduct clinic stock when billed.`
                           : `Mark dispensing complete for ${activeJob.queueEntry.patient.fullName}.`,
                       confirmLabel: 'Complete dispensing',
                       tone: 'primary',
@@ -237,12 +242,14 @@ export function DispensingPanel({
             </div>
           </header>
 
-          <div className="rounded-lg border border-teal-200 bg-teal-50/60 px-4 py-3">
-            <h3 className="text-sm font-semibold tracking-wide text-teal-900 uppercase">
+          <div className="cp-card border-teal-200/80 bg-teal-50/50 px-4 py-3 dark:border-teal-900 dark:bg-teal-950/20">
+            <h3 className="text-xs font-semibold tracking-wider text-teal-900 uppercase dark:text-teal-200">
               In-house dispensary items
             </h3>
             {inHouseItems.length === 0 ? (
-              <p className="mt-2 text-sm text-teal-900/80">No IN_HOUSE items.</p>
+              <p className="mt-2 text-sm text-teal-900/80">
+                No in-house items.
+              </p>
             ) : (
               <ul className="mt-2 space-y-3">
                 {inHouseItems.map((item) => {
@@ -368,13 +375,13 @@ export function DispensingPanel({
             )}
           </div>
 
-          <div className="rounded-lg border border-border-strong bg-canvas px-4 py-3">
-            <h3 className="text-sm font-semibold tracking-wide text-muted uppercase">
+          <div className="cp-card bg-canvas/80 px-4 py-3">
+            <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">
               Outside pharmacy (do not deduct clinic stock)
             </h3>
             {outsideItems.length === 0 ? (
               <p className="mt-2 text-sm text-muted">
-                No OUTSIDE_PHARMACY items on this Rx.
+                No outside-pharmacy items on this prescription.
               </p>
             ) : (
               <ul className="mt-2 space-y-2">
@@ -385,7 +392,7 @@ export function DispensingPanel({
                   >
                     <RxLine item={item} />
                     <p className="mt-1 text-sm font-semibold text-muted">
-                      OUTSIDE_PHARMACY
+                      {dispenseSourceLabel('OUTSIDE_PHARMACY')}
                     </p>
                   </li>
                 ))}
@@ -393,11 +400,9 @@ export function DispensingPanel({
             )}
           </div>
 
-          <div className="rounded-lg border border-border bg-surface shadow-sm">
-            <div className="border-b border-border px-4 py-2">
-              <h3 className="text-base font-semibold text-ink">
-                Substitution log
-              </h3>
+          <div className="cp-card">
+            <div className="border-b border-border px-5 py-3.5">
+              <h3 className="cp-section-title">Substitution log</h3>
               <p className="text-sm text-muted">
                 Chronological record visible to the doctor
               </p>
@@ -432,7 +437,7 @@ export function DispensingPanel({
                         </td>
                         <td className="px-3 py-2 text-ink-secondary">{log.reason}</td>
                         <td className="px-3 py-2.5 text-sm text-muted">
-                          {log.substitutedByRole}
+                          {userRoleLabel(log.substitutedByRole)}
                         </td>
                       </tr>
                     ))}

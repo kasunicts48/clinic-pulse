@@ -28,15 +28,15 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-canvas px-4">
-      <div className="w-full max-w-md cp-card p-6 sm:p-8">
+    <div className="flex min-h-svh items-center justify-center bg-canvas px-4 py-10">
+      <div className="cp-card w-full max-w-md p-7 sm:p-9">
         <BrandMark variant="logo" className="h-14 w-full max-w-[15rem]" />
-        <h1 className="mt-5 text-3xl font-semibold text-ink">Sign in</h1>
-        <p className="mt-1 text-base text-muted">
+        <h1 className="cp-page-title mt-6">Sign in</h1>
+        <p className="mt-2 text-base leading-relaxed text-muted">
           Clinic doctor or platform admin access to your live workspace.
         </p>
 
-        <form className="mt-6 space-y-3" onSubmit={(e) => void onSubmit(e)}>
+        <form className="mt-7 space-y-4" onSubmit={(e) => void onSubmit(e)}>
           <label className="cp-label">
             Email
             <input
@@ -62,7 +62,7 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
           </label>
 
           {error ? (
-            <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
+            <p className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
               {error}
             </p>
           ) : null}
@@ -70,7 +70,7 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
           <button
             type="submit"
             disabled={pending}
-            className="cp-btn-primary w-full py-2.5"
+            className="cp-btn-primary w-full"
           >
             {pending ? 'Signing in…' : 'Sign in'}
           </button>
@@ -81,7 +81,7 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
           <button
             type="button"
             onClick={onGoRegister}
-            className="font-medium text-accent underline"
+            className="cursor-pointer font-medium text-accent underline transition hover:opacity-80"
           >
             Register
           </button>

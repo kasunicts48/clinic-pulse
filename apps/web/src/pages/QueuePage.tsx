@@ -34,6 +34,10 @@ import { KpiCard } from '../components/layout/KpiCard'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import type { Patient, QueueEntry, QueueStatus, Vitals } from '../types/clinic'
+import {
+  queueStatusLabel,
+  visitTypeLabel,
+} from '../utils/displayLabels'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 const EMPTY_COUNTS: QueueStatusCounts = {
@@ -133,7 +137,7 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
       setQueuePatient(null)
       await invalidateQueue()
       setStatus(
-        `Added ${entry.patient.fullName} as ${entry.tokenNumber} (${entry.visitType.replace('_', '-')}).`,
+        `Added ${entry.patient.fullName} as ${entry.tokenNumber} (${visitTypeLabel(entry.visitType)}).`,
         'success',
       )
     },
@@ -157,7 +161,7 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
     onSuccess: async (entry) => {
       await invalidateQueue()
       setStatus(
-        `${entry.tokenNumber} → ${entry.status.replaceAll('_', ' ').toLowerCase()}.`,
+        `${entry.tokenNumber} → ${queueStatusLabel(entry.status)}.`,
         'success',
       )
     },
@@ -209,7 +213,7 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
         onRoleChange={setRole}
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="Waiting" value={queueCounts.WAITING} tone="warning" />
         <KpiCard
           label="In consultation"
@@ -224,7 +228,7 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
         <KpiCard label="Completed today" value={queueCounts.COMPLETED} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
           onClick={() => {

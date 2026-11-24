@@ -18,6 +18,11 @@ import type {
   TenantExportFormat,
   UserRole,
 } from '../types/clinic'
+import {
+  auditActionLabel,
+  entityTypeLabel,
+  userRoleLabel,
+} from '../utils/displayLabels'
 import { formatLkr } from '../utils/inventoryStock'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
@@ -127,26 +132,28 @@ export function ClinicSummaryPage() {
 
   return (
     <div className="cp-page">
-      <div className="cp-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="cp-card flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="cp-section-title">
+          <p className="text-lg font-bold tracking-tight text-ink">
             {clinicQuery.data?.name ?? 'Clinic'}
           </p>
-          <p className="cp-section-sub">Patients, revenue, stock risk, top Rx</p>
+          <p className="cp-section-sub mt-1">
+            Patients, revenue, stock risk, top Rx
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div
-            className="inline-flex rounded-lg border border-border-strong bg-surface p-0.5"
+            className="inline-flex rounded-2xl border border-border bg-surface-muted/60 p-1"
             role="group"
             aria-label="Active role"
           >
             <button
               type="button"
               onClick={() => setActiveRole('CLINIC_DOCTOR')}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+              className={`cursor-pointer rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
                 activeRole === 'CLINIC_DOCTOR'
-                  ? 'bg-accent text-white dark:text-gray-950'
-                  : 'text-muted'
+                  ? 'bg-accent text-white dark:text-slate-950'
+                  : 'text-muted hover:bg-surface hover:text-ink'
               }`}
             >
               Doctor
@@ -154,16 +161,16 @@ export function ClinicSummaryPage() {
             <button
               type="button"
               onClick={() => setActiveRole('CLINIC_ASSISTANT')}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+              className={`cursor-pointer rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
                 activeRole === 'CLINIC_ASSISTANT'
                   ? 'bg-amber-600 text-white'
-                  : 'text-muted'
+                  : 'text-muted hover:bg-surface hover:text-ink'
               }`}
             >
               Assistant
             </button>
           </div>
-          <label className="inline-flex items-center gap-2 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink-secondary">
+          <label className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-ink-secondary">
             <input
               type="checkbox"
               className="accent-accent"
@@ -180,7 +187,7 @@ export function ClinicSummaryPage() {
 
       {hideRevenue ? (
         <p
-          className="rounded-xl border border-amber-300 bg-warning-soft px-3 py-2 text-xs font-medium text-warning dark:border-amber-800"
+          className="rounded-2xl border border-amber-300 bg-warning-soft px-4 py-2.5 text-xs font-medium leading-relaxed text-warning dark:border-amber-800"
           role="status"
         >
           Assistant mode — revenue totals are hidden by clinic staff settings.
@@ -200,11 +207,7 @@ export function ClinicSummaryPage() {
             role="tab"
             aria-selected={period === item.id}
             onClick={() => setPeriod(item.id)}
-            className={`rounded-lg border px-3.5 py-2 text-sm font-medium ${
-              period === item.id
-                ? 'border-accent bg-accent text-white dark:text-gray-950'
-                : 'border-border-strong bg-surface text-muted hover:bg-surface-muted'
-            }`}
+            className={period === item.id ? 'cp-chip-active' : 'cp-chip'}
           >
             {item.label}
           </button>
@@ -221,7 +224,7 @@ export function ClinicSummaryPage() {
             Period {summary.periodStart} → {summary.periodEnd}
           </p>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               label="Patients seen"
               value={summary.patientsSeen}
@@ -261,7 +264,7 @@ export function ClinicSummaryPage() {
             <section className="cp-card xl:col-span-2">
               <div className="border-b border-border px-4 py-3">
                 <h2 className="cp-section-title">Top prescribed medicines</h2>
-                <p className="cp-section-sub">IN_HOUSE items in this period</p>
+                <p className="cp-section-sub">In-house items in this period</p>
               </div>
               {summary.topMedicines.length === 0 ? (
                 <p className="px-4 py-6 text-sm text-muted">
@@ -286,7 +289,7 @@ export function ClinicSummaryPage() {
               )}
             </section>
 
-            <div className="space-y-4 xl:col-span-1">
+            <div className="space-y-3.5 xl:col-span-1">
               <section className="cp-card">
                 <div className="border-b border-border px-4 py-3">
                   <h2 className="cp-section-title">Low-stock alerts</h2>
@@ -336,14 +339,14 @@ export function ClinicSummaryPage() {
       ) : null}
 
       {activeRole === 'CLINIC_DOCTOR' ? (
-        <section className="cp-card p-4">
+        <section className="cp-card cp-card-pad">
           <h2 className="cp-section-title">PDPA data ownership export</h2>
-          <p className="mt-1 text-sm text-muted">
+          <p className="cp-section-sub mt-1.5">
             Clinic doctor / owner export of complete patient, visit, inventory,
             and billing records for retention compliance. Each export is
-            append-logged as EXPORT_DATA.
+            recorded in the audit log.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2.5">
             {(
               [
                 ['csv', 'Download CSV'],
@@ -359,7 +362,7 @@ export function ClinicSummaryPage() {
                   void (async () => {
                     const ok = await confirm({
                       title: 'Export clinic data?',
-                      description: `Download a PDPA ownership package as ${format.toUpperCase()}. This export is append-logged as EXPORT_DATA.`,
+                      description: `Download a PDPA ownership package as ${format.toUpperCase()}. This export is recorded in the audit log.`,
                       confirmLabel: label,
                       tone: 'primary',
                     })
@@ -398,12 +401,16 @@ export function ClinicSummaryPage() {
                     key={entry.id}
                     className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink-secondary"
                   >
-                    <span className="font-medium">{entry.action}</span>
+                    <span className="font-medium">
+                      {auditActionLabel(entry.action)}
+                    </span>
                     <span className="text-muted">
                       {' '}
-                      · {entry.entityType}
+                      · {entityTypeLabel(entry.entityType)}
                       {entry.entityId ? ` ${entry.entityId.slice(0, 8)}…` : ''}
-                      {entry.actorRole ? ` · ${entry.actorRole}` : ''}
+                      {entry.actorRole
+                        ? ` · ${userRoleLabel(entry.actorRole)}`
+                        : ''}
                       {' · '}
                       {new Date(entry.createdAt).toLocaleString()}
                     </span>

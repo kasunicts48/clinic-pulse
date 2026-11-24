@@ -21,6 +21,7 @@ import {
 } from '../services/clinicService'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import type { UserRole } from '../types/clinic'
+import { paymentStatusLabel } from '../utils/displayLabels'
 import { formatLkr } from '../utils/inventoryStock'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
@@ -31,7 +32,7 @@ export function DispensingPage() {
   const TENANT_ID = getActiveTenantId()
   const [actorRole, setActorRole] = useState<DispenseActor>('CLINIC_ASSISTANT')
   const [statusMessage, setStatusMessage] = useState(
-    'Dispense IN_HOUSE items, record substitutions, then bill to deduct stock atomically.',
+    'Dispense in-house items, record substitutions, then bill to deduct stock.',
   )
   const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
 
@@ -134,7 +135,7 @@ export function DispensingPage() {
       await invalidateAll()
       setSavedBillId(bill.id)
       setStatus(
-        `Bill ${bill.id} saved — total ${formatLkr(bill.totalAmount)}, paid ${formatLkr(bill.paidAmount)} (${bill.paymentStatus}).`,
+        `Bill ${bill.id} saved — total ${formatLkr(bill.totalAmount)}, paid ${formatLkr(bill.paidAmount)} (${paymentStatusLabel(bill.paymentStatus)}).`,
         'success',
       )
     },
@@ -145,19 +146,19 @@ export function DispensingPage() {
 
   return (
     <div className="cp-page">
-      <div className="cp-card flex flex-wrap items-center justify-end gap-3 p-3">
+      <div className="cp-card flex flex-wrap items-center justify-end gap-2 p-3">
         <div
-          className="inline-flex rounded-lg border border-border-strong bg-surface p-0.5"
+          className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-0.5"
           role="group"
           aria-label="Dispensing actor role"
         >
           <button
             type="button"
             onClick={() => setActorRole('CLINIC_ASSISTANT')}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+            className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
               actorRole === 'CLINIC_ASSISTANT'
                 ? 'bg-amber-600 text-white'
-                : 'text-muted'
+                : 'text-muted hover:bg-surface hover:text-ink'
             }`}
           >
             Assistant
@@ -165,10 +166,10 @@ export function DispensingPage() {
           <button
             type="button"
             onClick={() => setActorRole('CLINIC_DOCTOR')}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+            className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
               actorRole === 'CLINIC_DOCTOR'
-                ? 'bg-accent text-white dark:text-gray-950'
-                : 'text-muted'
+                ? 'bg-accent text-white dark:text-slate-950'
+                : 'text-muted hover:bg-surface hover:text-ink'
             }`}
           >
             Doctor

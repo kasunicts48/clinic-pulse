@@ -200,7 +200,7 @@ export function ClinicalPrintModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex max-h-[min(94vh,56rem)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-surface-muted shadow-xl"
+        className="relative z-10 flex max-h-[min(94vh,56rem)] w-full max-w-4xl flex-col overflow-hidden rounded-[1.25rem] border border-border bg-surface-muted shadow-xl"
       >
         <div className="clinical-print-no-print flex items-start justify-between gap-3 border-b border-border bg-surface px-4 py-3">
           <div>
@@ -230,10 +230,10 @@ export function ClinicalPrintModal({
                 role="tab"
                 aria-selected={documentType === doc}
                 onClick={() => setDocumentType(doc)}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition duration-150 active:scale-[0.98] ${
                   documentType === doc
-                    ? 'bg-accent text-white dark:text-gray-950'
-                    : 'text-muted hover:bg-surface-muted'
+                    ? 'cp-chip-active !rounded-md !px-2.5 !py-1.5 !text-xs'
+                    : 'cp-chip !rounded-md !px-2.5 !py-1.5 !text-xs'
                 }`}
               >
                 {DOC_LABELS[doc]}
@@ -262,7 +262,7 @@ export function ClinicalPrintModal({
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 rounded-md border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+              className="cp-btn-primary !px-3 !py-1.5 !text-xs"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
               Print
@@ -369,9 +369,10 @@ export function ClinicalPrintModal({
                           {item.quantityToDispense}
                           <br />
                           <span className="font-semibold">
-                            [{item.dispenseSource === 'IN_HOUSE'
-                              ? 'IN-HOUSE'
-                              : 'OUTSIDE PHARMACY'}
+                            [
+                            {item.dispenseSource === 'IN_HOUSE'
+                              ? 'In-house'
+                              : 'Outside pharmacy'}
                             ]
                           </span>
                           {item.instructions ? (

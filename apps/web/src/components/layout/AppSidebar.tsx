@@ -1,15 +1,18 @@
 import {
+  ChevronsLeftRight,
   ClipboardList,
   LayoutDashboard,
   Package,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pill,
   Shield,
   Stethoscope,
   Wallet,
 } from 'lucide-react'
 import type { ClinicSubscription, UserRole } from '../../types/clinic'
+import {
+  subscriptionStatusLabel,
+  userRoleLabel,
+} from '../../utils/displayLabels'
 import { BrandMark } from './BrandMark'
 
 export type AppNavId =
@@ -40,7 +43,7 @@ interface AppSidebarProps {
 }
 
 function NavIcon({ id }: { id: AppNavId }) {
-  const className = 'h-5 w-5 shrink-0'
+  const className = 'h-4 w-4 shrink-0'
   switch (id) {
     case 'queue':
       return <ClipboardList className={className} aria-hidden />
@@ -56,17 +59,6 @@ function NavIcon({ id }: { id: AppNavId }) {
       return <Wallet className={className} aria-hidden />
     case 'super-admin':
       return <Shield className={className} aria-hidden />
-  }
-}
-
-function roleLabel(role: UserRole): string {
-  switch (role) {
-    case 'SUPER_ADMIN':
-      return 'Super Admin'
-    case 'CLINIC_DOCTOR':
-      return 'Doctor'
-    case 'CLINIC_ASSISTANT':
-      return 'Assistant'
   }
 }
 
@@ -113,24 +105,17 @@ function NavButton({
       title={collapsed ? `${item.label} — ${item.hint}` : item.hint}
       aria-current={active ? 'page' : undefined}
       onClick={() => onNavigate(item.id)}
-      className={`group relative flex w-full items-center gap-3 rounded-xl text-left transition ${
-        collapsed ? 'justify-center px-2 py-3' : 'px-3 py-2.5'
+      className={`group flex w-full cursor-pointer items-center gap-2.5 rounded-xl text-left transition duration-200 active:scale-[0.98] ${
+        collapsed ? 'justify-center px-2 py-2.5' : 'px-2.5 py-2'
       } ${
         active
-          ? 'bg-accent-soft text-accent shadow-sm'
-          : 'text-ink-secondary hover:bg-surface hover:text-ink'
+          ? 'bg-accent text-white shadow-sm dark:text-slate-950'
+          : 'text-ink-secondary hover:bg-surface-muted/70 hover:text-ink'
       }`}
     >
-      {active ? (
-        <span
-          className="absolute top-1/2 left-0 h-7 w-1 -translate-y-1/2 rounded-r-full bg-accent"
-          aria-hidden
-        />
-      ) : null}
-
       <span
         className={`relative inline-flex shrink-0 items-center justify-center ${
-          active ? 'text-accent' : 'text-muted group-hover:text-ink'
+          active ? 'text-white dark:text-slate-950' : 'text-muted group-hover:text-ink'
         }`}
       >
         <NavIcon id={item.id} />
@@ -143,23 +128,14 @@ function NavButton({
 
       {!collapsed ? (
         <>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">
-              {item.label}
-            </span>
-            <span
-              className={`block truncate text-xs ${
-                active ? 'text-accent/80' : 'text-muted'
-              }`}
-            >
-              {item.hint}
-            </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+            {item.label}
           </span>
           {showBadge ? (
             <span
-              className={`rounded-lg px-2 py-0.5 text-xs font-semibold tabular-nums ${
+              className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                 active
-                  ? 'bg-accent text-white dark:text-gray-950'
+                  ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
                   : 'bg-surface-muted text-ink'
               }`}
             >
@@ -206,51 +182,64 @@ export function AppSidebar({
 
   return (
     <aside
-      className={`cp-no-print sticky top-0 flex h-svh shrink-0 flex-col border-r border-border bg-canvas transition-[width] duration-300 ease-in-out ${
-        collapsed ? 'w-[4.5rem]' : 'w-72'
+      className={`cp-no-print relative sticky top-2 m-2 mb-2 flex h-[calc(100svh-1rem)] shrink-0 flex-col rounded-2xl border border-border bg-surface transition-[width] duration-300 ease-in-out ${
+        collapsed ? 'w-[4.5rem]' : 'w-60'
       }`}
+      style={{ boxShadow: 'var(--shadow-card)' }}
       aria-label="Primary navigation"
     >
       <div
-        className={`border-b border-border bg-surface ${collapsed ? 'p-3' : 'p-4'}`}
+        className={`relative border-b border-border ${collapsed ? 'px-2 py-3' : 'px-3 py-3'}`}
       >
         <div
-          className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}
+          className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'}`}
         >
           {collapsed ? (
-            <BrandMark variant="icon" className="h-10 w-10 shrink-0" />
+            <BrandMark variant="icon" className="h-8 w-8 shrink-0" />
           ) : (
-            <BrandMark variant="logo" className="h-11 w-full max-w-[14rem]" />
+            <BrandMark variant="logo" className="h-8 w-full max-w-[10.5rem]" />
           )}
         </div>
 
         {!collapsed ? (
-          <div className="mt-3 space-y-2">
+          <div className="mt-2.5 space-y-1.5">
             <div>
               <p className="truncate text-sm font-semibold text-ink">
                 {workspaceLabel}
               </p>
-              <p className="truncate text-xs text-muted">
-                {roleLabel(role)} workspace
+              <p className="truncate text-[11px] text-muted">
+                {userRoleLabel(role)} workspace
               </p>
             </div>
             {subscription ? (
               <p
-                className={`rounded-xl border px-2.5 py-1.5 text-xs font-medium ${subscriptionTone(subscription.status)}`}
+                className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${subscriptionTone(subscription.status)}`}
               >
-                <span className="font-semibold">{subscription.status}</span>
+                <span className="font-semibold">
+                  {subscriptionStatusLabel(subscription.status)}
+                </span>
                 <span className="opacity-80"> · {subscription.plan.name}</span>
               </p>
             ) : null}
           </div>
         ) : null}
+
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          className="absolute right-0 bottom-0 z-30 flex h-7 w-7 translate-x-1/2 translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-muted shadow-sm transition duration-200 hover:border-border-strong hover:bg-surface-muted hover:text-ink active:scale-95"
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <ChevronsLeftRight className="h-3.5 w-3.5" aria-hidden />
+        </button>
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto p-2.5">
+      <nav className="flex-1 space-y-4 overflow-y-auto p-2">
         {isSuperAdmin ? (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {!collapsed ? (
-              <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+              <p className="px-2.5 pb-1 text-[10px] font-semibold tracking-wider text-muted uppercase">
                 Platform
               </p>
             ) : null}
@@ -267,9 +256,9 @@ export function AppSidebar({
           </div>
         ) : (
           <>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {!collapsed ? (
-                <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+                <p className="px-2.5 pb-1 text-[10px] font-semibold tracking-wider text-muted uppercase">
                   Clinical
                 </p>
               ) : null}
@@ -284,9 +273,9 @@ export function AppSidebar({
                 />
               ))}
             </div>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {!collapsed ? (
-                <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">
+                <p className="px-2.5 pb-1 text-[10px] font-semibold tracking-wider text-muted uppercase">
                   Operations
                 </p>
               ) : null}
@@ -305,45 +294,31 @@ export function AppSidebar({
         )}
       </nav>
 
-      <div className="border-t border-border bg-surface p-2.5">
+      <div className="border-t border-border p-2">
         {!collapsed ? (
-          <div className="mb-2 flex items-center gap-2.5 rounded-xl border border-border bg-canvas px-2.5 py-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-xs font-bold text-accent">
+          <div className="flex items-center gap-2 rounded-xl bg-surface-muted/70 px-2 py-1.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-[10px] font-bold text-ink ring-1 ring-border">
               {initials(userName)}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-ink">
+              <p className="truncate text-xs font-semibold text-ink">
                 {userName}
               </p>
-              <p className="truncate text-xs text-muted">{roleLabel(role)}</p>
+              <p className="truncate text-[11px] text-muted">
+                {userRoleLabel(role)}
+              </p>
             </div>
           </div>
         ) : (
-          <div className="mb-2 flex justify-center">
+          <div className="flex justify-center">
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-xs font-bold text-accent"
-              title={`${userName} · ${roleLabel(role)}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-muted text-[10px] font-bold text-ink ring-1 ring-border"
+              title={`${userName} · ${userRoleLabel(role)}`}
             >
               {initials(userName)}
             </span>
           </div>
         )}
-
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          className="cp-btn w-full"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {collapsed ? (
-            <PanelLeftOpen className="h-4 w-4" />
-          ) : (
-            <>
-              <PanelLeftClose className="h-4 w-4" />
-              <span>Collapse</span>
-            </>
-          )}
-        </button>
       </div>
     </aside>
   )

@@ -64,7 +64,7 @@ export function SubscriptionStatusBanner({
 }: SubscriptionStatusBannerProps) {
   if (isLoading) {
     return (
-      <div className="border-b border-border bg-canvas px-4 py-2 text-xs text-muted sm:px-6">
+      <div className="border-b border-border bg-surface px-5 py-2.5 text-xs text-muted sm:px-6">
         Checking subscription status…
       </div>
     )
@@ -82,21 +82,21 @@ export function SubscriptionStatusBanner({
 
   return (
     <div
-      className={`border-b px-4 py-2.5 sm:px-6 ${meta.tone}`}
+      className={`border-b px-4 py-2 sm:px-5 ${meta.tone}`}
       role="status"
       aria-live="polite"
     >
-      <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-start gap-2">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-2.5">
           <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-sm font-semibold">
               {meta.title}
-              <span className="ml-2 font-normal text-current/80">
+              <span className="ml-2 font-medium text-current/80">
                 · {subscription.plan.name}
               </span>
             </p>
-            <p className="text-xs leading-relaxed text-current/90">
+            <p className="mt-0.5 text-xs leading-relaxed text-current/90">
               {meta.detail}
               {showRestriction ? (
                 <span className="ml-1">
@@ -118,7 +118,7 @@ export function SubscriptionStatusBanner({
           <button
             type="button"
             onClick={onManageBilling}
-            className="shrink-0 rounded-md border border-current/30 bg-surface/70 px-3.5 py-2 text-sm font-medium hover:bg-surface"
+            className="shrink-0 cursor-pointer rounded-xl border border-current/30 bg-surface/80 px-4 py-2.5 text-sm font-semibold transition duration-200 hover:bg-surface active:scale-[0.98]"
           >
             Manage billing
           </button>

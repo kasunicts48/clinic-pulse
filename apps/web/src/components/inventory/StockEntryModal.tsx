@@ -213,7 +213,7 @@ export function StockEntryModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex max-h-[min(92vh,44rem)] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-xl"
+        className="relative z-10 flex max-h-[min(92vh,44rem)] w-full max-w-2xl flex-col overflow-hidden rounded-[1.25rem] border border-border bg-surface shadow-xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
           <div>

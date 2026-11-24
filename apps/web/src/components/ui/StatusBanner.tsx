@@ -9,7 +9,8 @@ export interface StatusBannerProps {
 const toneClass: Record<StatusTone, string> = {
   neutral: 'border-border bg-surface text-muted',
   error: 'border-danger/30 bg-danger-soft text-danger',
-  success: 'border-emerald-300 bg-success-soft text-success dark:border-emerald-800',
+  success:
+    'border-emerald-200 bg-success-soft text-success dark:border-emerald-800',
 }
 
 export function StatusBanner({
@@ -19,7 +20,7 @@ export function StatusBanner({
 }: StatusBannerProps) {
   return (
     <p
-      className={`rounded-xl border px-3 py-2 text-sm ${toneClass[tone]} ${className}`}
+      className={`rounded-xl border px-3 py-1.5 text-sm leading-snug ${toneClass[tone]} ${className}`}
       role="status"
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
     >

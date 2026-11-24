@@ -195,7 +195,7 @@ export function ConsultationPage({
       await queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] })
       await queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] })
       setStatus(
-        `Consultation saved — ${consultation.items.length} Rx item(s) sent to READY_FOR_DISPENSING.`,
+        `Consultation saved — ${consultation.items.length} Rx item(s) sent to ready for dispensing.`,
         'success',
       )
     },
@@ -248,13 +248,13 @@ export function ConsultationPage({
 
   return (
     <div className="cp-page max-w-5xl">
-      <div className="cp-card flex flex-wrap items-center justify-between gap-3 p-3">
+      <div className="cp-card flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           {entries.length > 1 ? (
             <label className="flex items-center gap-2 text-sm text-muted">
               Active patient
               <select
-                className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-ink"
+                className="cp-input w-auto min-w-[14rem] py-2 text-sm"
                 value={activeEntry?.id ?? ''}
                 onChange={(event) => setActiveEntryId(event.target.value)}
               >
@@ -272,20 +272,20 @@ export function ConsultationPage({
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {queueQuery.isLoading ? (
           <p className="text-sm text-muted">Loading active patient…</p>
         ) : null}
 
         {!queueQuery.isLoading && !activeEntry ? (
-          <div className="rounded-lg border border-dashed border-border-strong bg-surface px-4 py-10 text-center">
-            <p className="text-sm text-muted">
+          <div className="cp-card border-dashed px-4 py-8 text-center">
+            <p className="text-sm leading-relaxed text-muted">
               No patients in today’s queue for consultation.
             </p>
             <button
               type="button"
               onClick={onBackToQueue}
-              className="mt-3 rounded-md border border-accent bg-accent px-3.5 py-2 text-sm font-medium text-white hover:opacity-90"
+              className="cp-btn-primary mt-3"
             >
               Return to queue
             </button>
@@ -293,7 +293,7 @@ export function ConsultationPage({
         ) : null}
 
         {activeEntry ? (
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             <ConsultationWorkspace
               patient={activeEntry.patient}
               vitals={activeEntry.vitals}
@@ -366,7 +366,7 @@ export function ConsultationPage({
               acknowledged={safetyAcknowledged}
               onAcknowledgedChange={setSafetyAcknowledged}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
+            <div className="cp-card flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-3.5">
               <StatusBanner
                 message={statusMessage}
                 tone={statusTone}
@@ -377,7 +377,7 @@ export function ConsultationPage({
                   type="button"
                   disabled={!clinicQuery.data}
                   onClick={() => setIsPrintOpen(true)}
-                  className="rounded-md border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-ink-secondary hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
+                  className="cp-btn"
                 >
                   Print documents
                 </button>
@@ -404,7 +404,7 @@ export function ConsultationPage({
                       finalizeMutation.mutate()
                     })()
                   }}
-                  className="cp-btn-primary px-4 py-2 text-sm disabled:border-border-strong disabled:bg-surface-muted"
+                  className="cp-btn-primary"
                 >
                   {finalizeMutation.isPending
                     ? 'Finalizing…'

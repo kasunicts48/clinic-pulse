@@ -70,25 +70,28 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="relative z-10 w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-xl"
+        className="relative z-10 w-full max-w-md rounded-[1.25rem] border border-border bg-surface p-6 shadow-xl"
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3.5">
           {tone === 'danger' ? (
-            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
+            <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-danger-soft text-danger">
               <AlertTriangle className="h-5 w-5" aria-hidden />
             </span>
           ) : null}
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-base font-semibold text-ink">
+            <h2 id={titleId} className="text-lg font-bold tracking-tight text-ink">
               {title}
             </h2>
-            <p id={descriptionId} className="mt-1.5 text-base text-muted">
+            <p
+              id={descriptionId}
+              className="mt-2 text-base leading-relaxed text-muted"
+            >
               {description}
             </p>
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <div className="mt-6 flex flex-wrap justify-end gap-2.5">
           <button
             type="button"
             className="cp-btn"

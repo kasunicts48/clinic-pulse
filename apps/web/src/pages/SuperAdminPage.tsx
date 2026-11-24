@@ -14,6 +14,9 @@ import type {
   TenantDirectoryEntry,
 } from '../types/clinic'
 import {
+  subscriptionStatusLabel,
+} from '../utils/displayLabels'
+import {
   isApiForbidden,
   toUserFacingMessage,
 } from '../utils/userFacingError'
@@ -118,7 +121,7 @@ export function SuperAdminPage() {
         <h1 className="text-lg font-semibold text-ink">Super Admin</h1>
         <p className="mt-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
           You don’t have permission to open Super Admin. Sign in with a
-          SUPER_ADMIN account.
+          Super Admin account.
         </p>
       </main>
     )
@@ -132,7 +135,7 @@ export function SuperAdminPage() {
           never loaded here.
         </p>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard label="Tenants" value={tenants.length} tone="accent" />
           <KpiCard
             label="Pending transfers"
@@ -144,26 +147,24 @@ export function SuperAdminPage() {
         </div>
 
         {error ? (
-          <p className="rounded-xl border border-red-300 bg-danger-soft px-3 py-2 text-sm text-danger dark:border-red-800">
+          <p className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm text-danger">
             {error}
           </p>
         ) : null}
         {message ? (
-          <p className="rounded-xl border border-emerald-300 bg-success-soft px-3 py-2 text-sm text-success dark:border-emerald-800">
+          <p className="rounded-2xl border border-emerald-200 bg-success-soft px-4 py-2.5 text-sm text-success">
             {message}
           </p>
         ) : null}
 
-        <section className="cp-card p-4">
-          <h2 className="text-base font-semibold text-ink">
-            Tenant directory
-          </h2>
+        <section className="cp-card cp-card-pad">
+          <h2 className="cp-section-title">Tenant directory</h2>
           <div className="mt-3 overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead className="border-b border-border text-muted">
                 <tr>
                   <th className="px-2 py-2 font-medium">Clinic</th>
-                  <th className="px-2 py-2 font-medium">tenant_id</th>
+                  <th className="px-2 py-2 font-medium">Tenant ID</th>
                   <th className="px-2 py-2 font-medium">Subscription</th>
                   <th className="px-2 py-2 font-medium">Expiry</th>
                   <th className="px-2 py-2 font-medium">Patients</th>
@@ -201,7 +202,7 @@ export function SuperAdminPage() {
                         </td>
                         <td className="px-2 py-2">
                           {tenant.subscription
-                            ? `${status} · ${tenant.subscription.planName}`
+                            ? `${subscriptionStatusLabel(status)} · ${tenant.subscription.planName}`
                             : '—'}
                         </td>
                         <td className="px-2 py-2">
@@ -319,10 +320,8 @@ export function SuperAdminPage() {
         </section>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-ink">
-              Plan management
-            </h2>
+          <section className="cp-card cp-card-pad">
+            <h2 className="cp-section-title">Plan management</h2>
             <ul className="mt-3 space-y-3">
               {plans.map((plan) => {
                 const draft =
@@ -412,10 +411,8 @@ export function SuperAdminPage() {
             </ul>
           </section>
 
-          <section className="rounded-lg border border-border bg-surface p-4">
-            <h2 className="text-base font-semibold text-ink">
-              Pending bank transfers
-            </h2>
+          <section className="cp-card cp-card-pad">
+            <h2 className="cp-section-title">Pending bank transfers</h2>
             <ul className="mt-3 space-y-2">
               {transfers.length === 0 ? (
                 <li className="text-sm text-muted">No pending transfers.</li>
@@ -430,7 +427,8 @@ export function SuperAdminPage() {
                       {payment.bankReference ?? '—'}
                     </p>
                     <p className="text-muted">
-                      tenant {payment.tenant_id} · {payment.createdAt}
+                      Clinic ID {payment.tenant_id} ·{' '}
+                      {formatDate(payment.createdAt)}
                     </p>
                     <div className="mt-2 flex gap-2">
                       <button
@@ -440,7 +438,7 @@ export function SuperAdminPage() {
                           void confirmRun(
                             {
                               title: 'Approve bank transfer?',
-                              description: `Approve ${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}) for tenant ${payment.tenant_id}. This may activate or renew their subscription.`,
+                              description: `Approve ${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}) for clinic ${payment.tenant_id}. This may activate or renew their subscription.`,
                               confirmLabel: 'Approve',
                               tone: 'primary',
                             },
@@ -486,10 +484,10 @@ export function SuperAdminPage() {
           </section>
         </div>
 
-        <section className="rounded-lg border border-border bg-surface p-4">
+        <section className="cp-card cp-card-pad">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-ink">
+              <h2 className="cp-section-title">
                 Master Sri Lankan drug catalog
               </h2>
               <p className="mt-1 text-sm text-muted">

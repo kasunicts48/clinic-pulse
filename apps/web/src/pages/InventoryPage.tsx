@@ -166,7 +166,7 @@ export function InventoryPage() {
 
   return (
     <div className="cp-page">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
           disabled={importCatalogMutation.isPending}
@@ -203,8 +203,8 @@ export function InventoryPage() {
       <InventoryAlertSummary items={items} />
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
-          <div className="cp-card flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-3.5 xl:col-span-2">
+          <div className="cp-card flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-3.5">
             <input
               type="search"
               value={query}
@@ -233,11 +233,7 @@ export function InventoryPage() {
                   role="tab"
                   aria-selected={filter === id}
                   onClick={() => setFilter(id)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                    filter === id
-                      ? 'border-accent bg-accent text-white dark:text-gray-950'
-                      : 'border-border-strong bg-surface text-muted hover:bg-surface-muted'
-                  }`}
+                  className={filter === id ? 'cp-chip-active' : 'cp-chip'}
                 >
                   {label}
                 </button>
@@ -256,14 +252,14 @@ export function InventoryPage() {
           />
         </div>
 
-        <aside className="cp-card p-4 xl:col-span-1">
+        <aside className="cp-card cp-card-pad xl:col-span-1">
           <h2 className="cp-section-title">Stock tips</h2>
-          <p className="mt-1 text-sm text-muted">
-            Pack ↔ loose conversion applies on intake and IN_HOUSE dispense.
+          <p className="cp-section-sub mt-1.5">
+            Pack ↔ loose conversion applies on intake and in-house dispense.
             Expired and ≤30-day batches are highlighted in the table.
           </p>
           <StatusBanner
-            className="mt-3"
+            className="mt-4"
             message={statusMessage}
             tone={statusTone}
           />

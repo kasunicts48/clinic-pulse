@@ -2,6 +2,7 @@ import { LogOut } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useConfirm } from '../../hooks/useConfirm'
 import type { UserRole } from '../../types/clinic'
+import { userRoleLabel } from '../../utils/displayLabels'
 import { ThemeToggle } from './ThemeToggle'
 
 export interface AppHeaderProps {
@@ -24,21 +25,24 @@ export function AppHeader({
   const confirm = useConfirm()
 
   return (
-    <header className="cp-no-print sticky top-0 z-30 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur sm:px-6">
-      <div className="flex flex-wrap items-center gap-3">
+    <header className="cp-no-print sticky top-0 z-30 border-b border-border bg-surface/95 px-4 py-2.5 backdrop-blur sm:px-5">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-semibold text-ink sm:text-xl">
+          <h1 className="truncate text-lg font-bold tracking-tight text-ink sm:text-xl">
             {title}
           </h1>
           {subtitle ? (
-            <p className="truncate text-sm text-muted">{subtitle}</p>
+            <p className="truncate text-xs leading-snug text-muted">{subtitle}</p>
           ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {actions}
-          <span className="cp-badge max-w-[12rem] truncate" title={`${userName} · ${role}`}>
-            {userName.split(' ')[0]} · {role.replace('CLINIC_', '')}
+          <span
+            className="cp-badge max-w-[14rem] truncate"
+            title={`${userName} · ${userRoleLabel(role)}`}
+          >
+            {userName.split(' ')[0]} · {userRoleLabel(role)}
           </span>
           <ThemeToggle />
           <button

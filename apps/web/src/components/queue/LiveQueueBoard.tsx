@@ -1,6 +1,11 @@
 import { Activity, History, Pencil } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { QueueEntry, QueueStatus, Vitals } from '../../types/clinic'
+import {
+  queueStatusLabel,
+  queueStatusShortLabel,
+  visitTypeLabel,
+} from '../../utils/displayLabels'
 
 export type QueueBoardFilter = 'ALL' | QueueStatus
 
@@ -14,20 +19,15 @@ export interface LiveQueueBoardProps {
 
 const FILTER_TABS: { id: QueueBoardFilter; label: string }[] = [
   { id: 'ALL', label: 'All' },
-  { id: 'WAITING', label: 'Waiting' },
-  { id: 'IN_CONSULTATION', label: 'In consult' },
-  { id: 'READY_FOR_DISPENSING', label: 'Dispensing' },
-  { id: 'COMPLETED', label: 'Completed' },
-  { id: 'CANCELLED', label: 'Cancelled' },
+  { id: 'WAITING', label: queueStatusShortLabel('WAITING') },
+  { id: 'IN_CONSULTATION', label: queueStatusShortLabel('IN_CONSULTATION') },
+  {
+    id: 'READY_FOR_DISPENSING',
+    label: queueStatusShortLabel('READY_FOR_DISPENSING'),
+  },
+  { id: 'COMPLETED', label: queueStatusShortLabel('COMPLETED') },
+  { id: 'CANCELLED', label: queueStatusShortLabel('CANCELLED') },
 ]
-
-const STATUS_LABELS: Record<QueueStatus, string> = {
-  WAITING: 'Waiting',
-  IN_CONSULTATION: 'In consultation',
-  READY_FOR_DISPENSING: 'Ready for dispensing',
-  COMPLETED: 'Completed',
-  CANCELLED: 'Cancelled',
-}
 
 function genderLabel(gender: QueueEntry['patient']['gender']): string {
   switch (gender) {
@@ -38,10 +38,6 @@ function genderLabel(gender: QueueEntry['patient']['gender']): string {
     case 'OTHER':
       return 'O'
   }
-}
-
-function visitTypeLabel(visitType: QueueEntry['visitType']): string {
-  return visitType === 'WALK_IN' ? 'Walk-in' : 'Appointment'
 }
 
 function statusBadgeClass(status: QueueStatus): string {
@@ -154,13 +150,10 @@ export function LiveQueueBoard({
   }, [entries, filter])
 
   return (
-    <section
-      className="rounded-lg border border-border bg-surface shadow-sm"
-      aria-label="Live queue board"
-    >
+    <section className="cp-card" aria-label="Live queue board">
       <div className="border-b border-border px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-ink">Live queue</h2>
+          <h2 className="cp-section-title">Live queue</h2>
           <p className="text-sm text-muted">
             {isLoading ? 'Refreshing…' : `${entries.length} today`}
           </p>
@@ -179,10 +172,8 @@ export function LiveQueueBoard({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setFilter(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-                  selected
-                    ? 'border-accent bg-accent text-white dark:text-gray-950'
-                    : 'border-border-strong bg-surface text-muted hover:bg-canvas'
+                className={`inline-flex items-center gap-1.5 ${
+                  selected ? 'cp-chip-active' : 'cp-chip'
                 }`}
               >
                 {tab.label}
@@ -218,10 +209,10 @@ export function LiveQueueBoard({
 
           return (
             <li key={entry.id} className="px-4 py-3">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex rounded-md border border-accent bg-accent px-2 py-0.5 font-mono text-sm font-semibold text-white">
+                    <span className="inline-flex rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white dark:text-slate-950">
                       {entry.tokenNumber}
                     </span>
                     <p className="truncate text-base font-semibold text-ink">
@@ -236,7 +227,7 @@ export function LiveQueueBoard({
                     <span
                       className={`rounded-lg border px-2 py-1 text-sm font-medium ${statusBadgeClass(entry.status)}`}
                     >
-                      {STATUS_LABELS[entry.status]}
+                      {queueStatusLabel(entry.status)}
                     </span>
                   </div>
 

@@ -56,18 +56,16 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
   }
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-canvas px-4 py-8">
-      <div className="w-full max-w-2xl cp-card p-6 sm:p-8">
+    <div className="flex min-h-svh items-center justify-center bg-canvas px-4 py-10">
+      <div className="cp-card w-full max-w-2xl p-7 sm:p-9">
         <BrandMark variant="logo" className="h-14 w-full max-w-[17rem]" />
-        <h1 className="mt-5 text-3xl font-semibold text-ink">
-          Register your clinic
-        </h1>
-        <p className="mt-1 text-base text-muted">
+        <h1 className="cp-page-title mt-6">Register your clinic</h1>
+        <p className="mt-2 text-base leading-relaxed text-muted">
           Creates a tenant, doctor owner account, and trial subscription.
         </p>
 
         <form
-          className="mt-6 grid gap-3 sm:grid-cols-2"
+          className="mt-7 grid gap-4 sm:grid-cols-2"
           onSubmit={(e) => void onSubmit(e)}
         >
           <label className="cp-label sm:col-span-2">
@@ -166,7 +164,7 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
           </label>
 
           {error ? (
-            <p className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger sm:col-span-2">
+            <p className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger sm:col-span-2">
               {error}
             </p>
           ) : null}
@@ -174,7 +172,7 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
           <button
             type="submit"
             disabled={pending}
-            className="cp-btn-primary py-2.5 sm:col-span-2"
+            className="cp-btn-primary sm:col-span-2"
           >
             {pending ? 'Creating clinic…' : 'Create clinic & sign in'}
           </button>
@@ -185,7 +183,7 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
           <button
             type="button"
             onClick={onGoLogin}
-            className="font-medium text-accent underline"
+            className="cursor-pointer font-medium text-accent underline transition hover:opacity-80"
           >
             Sign in
           </button>

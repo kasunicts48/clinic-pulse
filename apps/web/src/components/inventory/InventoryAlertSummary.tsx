@@ -21,7 +21,7 @@ export function InventoryAlertSummary({ items }: InventoryAlertSummaryProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiCard label="Expired batches" value={expired} tone={expired > 0 ? 'danger' : 'default'} />
       <KpiCard label="Expiring ≤30d" value={d30} tone={d30 > 0 ? 'danger' : 'default'} />
       <KpiCard label="Expiring ≤60d" value={d60} tone={d60 > 0 ? 'warning' : 'default'} />

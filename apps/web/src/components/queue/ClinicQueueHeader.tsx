@@ -1,5 +1,6 @@
 import { Building2, ShieldAlert, Stethoscope, UserRound } from 'lucide-react'
 import type { QueueStatus, UserRole } from '../../types/clinic'
+import { queueStatusShortLabel } from '../../utils/displayLabels'
 
 export type ClinicRoleOption = Extract<
   UserRole,
@@ -15,14 +16,6 @@ export interface ClinicQueueHeaderProps {
   role: ClinicRoleOption
   queueCounts: QueueStatusCounts
   onRoleChange: (role: ClinicRoleOption) => void
-}
-
-const STATUS_LABELS: Record<QueueStatus, string> = {
-  WAITING: 'Waiting',
-  IN_CONSULTATION: 'In consult',
-  READY_FOR_DISPENSING: 'Dispensing',
-  COMPLETED: 'Completed',
-  CANCELLED: 'Cancelled',
 }
 
 const STATUS_ORDER: QueueStatus[] = [
@@ -60,23 +53,23 @@ export function ClinicQueueHeader({
 
   return (
     <header
-      className={`cp-card px-4 py-3 ${
+      className={`cp-card cp-card-pad ${
         isAssistant
           ? 'border-amber-300 bg-amber-50/80 dark:border-amber-800 dark:bg-amber-950/30'
           : ''
       }`}
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Building2
               className="h-5 w-5 shrink-0 text-muted"
               aria-hidden="true"
             />
-            <h1 className="truncate text-lg font-semibold tracking-tight text-ink sm:text-xl">
+            <h1 className="truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
               {clinicName}
             </h1>
-            <span className="inline-flex items-center rounded border border-border-strong bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink-secondary">
+            <span className="cp-badge font-mono">
               {tenantId}
             </span>
           </div>
@@ -98,17 +91,17 @@ export function ClinicQueueHeader({
 
         <div className="flex flex-col gap-3 sm:items-end">
           <div
-            className="inline-flex rounded-md border border-border-strong bg-surface p-0.5"
+            className="inline-flex rounded-2xl border border-border bg-surface-muted/60 p-1"
             role="group"
             aria-label="Clinic role"
           >
             <button
               type="button"
               onClick={() => onRoleChange('CLINIC_DOCTOR')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
                 role === 'CLINIC_DOCTOR'
-                  ? 'bg-accent text-white dark:text-gray-950'
-                  : 'text-muted hover:bg-canvas'
+                  ? 'bg-accent text-white dark:text-slate-950'
+                  : 'text-muted hover:bg-surface hover:text-ink'
               }`}
               aria-pressed={role === 'CLINIC_DOCTOR'}
             >
@@ -118,10 +111,10 @@ export function ClinicQueueHeader({
             <button
               type="button"
               onClick={() => onRoleChange('CLINIC_ASSISTANT')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
                 role === 'CLINIC_ASSISTANT'
                   ? 'bg-amber-600 text-white'
-                  : 'text-muted hover:bg-canvas'
+                  : 'text-muted hover:bg-surface hover:text-ink'
               }`}
               aria-pressed={role === 'CLINIC_ASSISTANT'}
             >
@@ -134,9 +127,9 @@ export function ClinicQueueHeader({
             {STATUS_ORDER.map((status) => (
               <li
                 key={status}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium ${statusBadgeClass(status)}`}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium ${statusBadgeClass(status)}`}
               >
-                <span>{STATUS_LABELS[status]}</span>
+                <span>{queueStatusShortLabel(status)}</span>
                 <span className="tabular-nums font-semibold">
                   {queueCounts[status]}
                 </span>
