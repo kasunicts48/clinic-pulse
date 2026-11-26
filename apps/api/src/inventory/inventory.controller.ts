@@ -18,6 +18,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import * as AuthUser from '../common/interfaces/authenticated-user.interface';
 import { requireTenantId } from '../common/utils/tenant-context';
 import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
+import { CreateInventoryItemsBatchDto } from './dto/create-inventory-items-batch.dto';
 import { CreateSubstitutionLogDto } from './dto/create-substitution-log.dto';
 import { ReceiveStockDto } from './dto/receive-stock.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
@@ -139,6 +140,21 @@ export class InventoryController {
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
     return this.inventoryService.create(tenantId, dto, {
+      userId: user.id,
+      role: user.role,
+      ipAddress: req.ip,
+    });
+  }
+
+  @Post('batch')
+  createBatch(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Body() dto: CreateInventoryItemsBatchDto,
+    @Req() req: Request,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.inventoryService.createBatch(tenantId, dto, {
       userId: user.id,
       role: user.role,
       ipAddress: req.ip,

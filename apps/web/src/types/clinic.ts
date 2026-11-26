@@ -447,8 +447,10 @@ export interface ImportCatalogResult {
   requested: number
   imported: number
   skipped: number
+  failed: number
   createdInventoryIds: string[]
   skippedCatalogIds: string[]
+  failedCatalogIds: string[]
   batchNumber: string
   expiryDate: string
 }

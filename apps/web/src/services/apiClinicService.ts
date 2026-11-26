@@ -34,6 +34,8 @@ import type {
   CompleteDispensingResult,
   CreateBillInput,
   CreateInventoryItemInput,
+  CreateInventoryItemsBatchInput,
+  CreateInventoryItemsBatchResult,
   CreateSubstitutionLogEntryInput,
   DispensingJob,
   LastPrescriptionSnapshot,
@@ -450,6 +452,16 @@ export async function createInventoryItem(
   })
 }
 
+export async function createInventoryItemsBatch(
+  tenantId: string,
+  input: CreateInventoryItemsBatchInput,
+): Promise<CreateInventoryItemsBatchResult> {
+  return apiRequest<CreateInventoryItemsBatchResult>(tenantId, '/inventory/batch', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
 export async function updateInventoryItem(
   tenantId: string,
   input: UpdateInventoryItemInput,
@@ -746,6 +758,8 @@ export type {
   CompleteDispensingResult,
   CreateBillInput,
   CreateInventoryItemInput,
+  CreateInventoryItemsBatchInput,
+  CreateInventoryItemsBatchResult,
   DispensingJob,
   LastPrescriptionSnapshot,
   RegisterPatientInput,

@@ -105,6 +105,7 @@ export class BillingService {
       );
     }
 
+    const action = dto.action ?? 'REPLACE_IN_STOCK';
     const originalMedicine = [
       item.medicineName,
       item.strength,
@@ -114,26 +115,51 @@ export class BillingService {
       .join(' ')
       .trim();
 
-    const substitutedMedicine = [
-      dto.substitutedMedicineName,
-      dto.substitutedStrength,
-      dto.substitutedGenericName ? `(${dto.substitutedGenericName})` : '',
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
+    let substitutedMedicine: string;
+    if (action === 'MARK_OUTSIDE') {
+      substitutedMedicine = 'Outside pharmacy / take-out';
+    } else if (action === 'REMOVE') {
+      substitutedMedicine = 'Removed from dispensary list';
+    } else {
+      if (!dto.substitutedMedicineName?.trim()) {
+        throw new BadRequestException(
+          'substitutedMedicineName is required for in-stock replacement',
+        );
+      }
+      substitutedMedicine = [
+        dto.substitutedMedicineName,
+        dto.substitutedStrength,
+        dto.substitutedGenericName ? `(${dto.substitutedGenericName})` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      await tx.prescriptionItem.update({
-        where: { id: item.id },
-        data: {
-          medicineName: dto.substitutedMedicineName.trim(),
-          genericName:
-            dto.substitutedGenericName?.trim() || item.genericName || null,
-          strength: dto.substitutedStrength?.trim() || item.strength || null,
-          inventoryItemId: null,
-        },
-      });
+      if (action === 'REMOVE') {
+        await tx.prescriptionItem.delete({ where: { id: item.id } });
+      } else if (action === 'MARK_OUTSIDE') {
+        await tx.prescriptionItem.update({
+          where: { id: item.id },
+          data: {
+            dispenseSource: DispenseSource.OUTSIDE_PHARMACY,
+            inventoryItemId: null,
+          },
+        });
+      } else {
+        await tx.prescriptionItem.update({
+          where: { id: item.id },
+          data: {
+            medicineName: dto.substitutedMedicineName!.trim(),
+            genericName:
+              dto.substitutedGenericName?.trim() || item.genericName || null,
+            strength: dto.substitutedStrength?.trim() || item.strength || null,
+            dispenseSource: DispenseSource.IN_HOUSE,
+            inventoryItemId: null,
+          },
+        });
+      }
 
       const log = await tx.substitutionLog.create({
         data: {
@@ -167,6 +193,9 @@ export class BillingService {
       metadata: {
         consultationId: dto.consultationId,
         prescriptionItemId: dto.prescriptionItemId,
+        action,
+        reason: dto.reason.trim(),
+        role: dto.substitutedByRole,
         originalMedicine,
         substitutedMedicine,
       },

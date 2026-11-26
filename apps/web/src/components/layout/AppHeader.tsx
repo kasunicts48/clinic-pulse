@@ -1,5 +1,5 @@
 import { LogOut } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useConfirm } from '../../hooks/useConfirm'
 import type { UserRole } from '../../types/clinic'
 import { userRoleLabel } from '../../utils/displayLabels'
@@ -14,6 +14,22 @@ export interface AppHeaderProps {
   onLogout: () => void
 }
 
+const CLOCK_TICK_MS = 30_000
+
+function formatClinicClock(now: Date): string {
+  const datePart = now.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+  const timePart = now.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  return `${datePart} · ${timePart}`
+}
+
 export function AppHeader({
   title,
   subtitle,
@@ -23,6 +39,16 @@ export function AppHeader({
   onLogout,
 }: AppHeaderProps) {
   const confirm = useConfirm()
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNow(new Date())
+    }, CLOCK_TICK_MS)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const clockLabel = formatClinicClock(now)
 
   return (
     <header className="cp-no-print sticky top-0 z-30 border-b border-border bg-surface/95 px-4 py-2.5 backdrop-blur sm:px-5">
@@ -38,6 +64,13 @@ export function AppHeader({
 
         <div className="flex flex-wrap items-center gap-2">
           {actions}
+          <time
+            dateTime={now.toISOString()}
+            title="Current local date and time (display only)"
+            className="inline-flex max-w-full items-center rounded-xl border border-border bg-surface-muted/60 px-2.5 py-1.5 font-mono text-[11px] leading-none text-ink-secondary tabular-nums sm:text-xs"
+          >
+            {clockLabel}
+          </time>
           <span
             className="cp-badge max-w-[14rem] truncate"
             title={`${userName} · ${userRoleLabel(role)}`}

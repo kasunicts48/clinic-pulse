@@ -7,9 +7,21 @@ import {
   type FormEvent,
 } from 'react'
 import { useConfirm } from '../../hooks/useConfirm'
+import { SuggestCombobox } from '../ui/SuggestCombobox'
 import type { InventoryItem, InventoryUnit } from '../../types/clinic'
 import { convertPacksToLooseUnits } from '../../utils/inventoryStock'
 import { formatUnitLabel } from '../../utils/inventoryStock'
+import {
+  brandSuggestOptions,
+  dosageFormSuggestOptions,
+  findMedicineByBrand,
+  findMedicinesByGeneric,
+  formatStrength,
+  genericSuggestOptions,
+  parseStrength,
+  type StockMedicineSuggestion,
+} from '../../utils/stockSuggestions'
+import { StrengthAmountUnitField } from './StrengthAmountUnitField'
 
 export type StockEntryMode = 'create' | 'edit'
 
@@ -36,6 +48,7 @@ export interface StockEntryModalProps {
   open: boolean
   mode: StockEntryMode
   item?: InventoryItem | null
+  medicineSuggestions?: StockMedicineSuggestion[]
   isSubmitting?: boolean
   onClose: () => void
   onSubmit: (payload: StockEntryPayload) => void
@@ -47,7 +60,8 @@ const LOOSE_UNITS: InventoryUnit[] = ['TABLET', 'CAPSULE', 'ML', 'UNIT']
 const EMPTY_FORM = {
   genericName: '',
   brandName: '',
-  strength: '',
+  strengthAmount: '',
+  strengthUnit: 'mg',
   dosageForm: 'Tablet',
   batchNumber: '',
   expiryDate: '',
@@ -65,14 +79,32 @@ export function StockEntryModal({
   open,
   mode,
   item = null,
+  medicineSuggestions = [],
   isSubmitting = false,
   onClose,
   onSubmit,
 }: StockEntryModalProps) {
   const confirm = useConfirm()
   const titleId = useId()
+  const genericId = useId()
+  const brandId = useId()
+  const strengthId = useId()
+  const formId = useId()
   const [form, setForm] = useState(EMPTY_FORM)
   const [error, setError] = useState<string | null>(null)
+
+  const brandOptions = useMemo(
+    () => brandSuggestOptions(medicineSuggestions),
+    [medicineSuggestions],
+  )
+  const genericOptions = useMemo(
+    () => genericSuggestOptions(medicineSuggestions),
+    [medicineSuggestions],
+  )
+  const dosageFormOptions = useMemo(
+    () => dosageFormSuggestOptions(medicineSuggestions),
+    [medicineSuggestions],
+  )
 
   useEffect(() => {
     if (!open) {
@@ -80,10 +112,12 @@ export function StockEntryModal({
     }
     setError(null)
     if (mode === 'edit' && item) {
+      const strengthParts = parseStrength(item.strength)
       setForm({
         genericName: item.genericName,
         brandName: item.brandName,
-        strength: item.strength,
+        strengthAmount: strengthParts.amount,
+        strengthUnit: strengthParts.unit,
         dosageForm: item.dosageForm,
         batchNumber: item.batchNumber,
         expiryDate: item.expiryDate,
@@ -144,6 +178,10 @@ export function StockEntryModal({
         setError('Generic and brand names are required.')
         return
       }
+      if (!form.strengthAmount.trim()) {
+        setError('Strength amount is required.')
+        return
+      }
       if (!form.batchNumber.trim() || !form.expiryDate) {
         setError('Batch number and expiry date are required.')
         return
@@ -183,7 +221,7 @@ export function StockEntryModal({
         inventoryItemId: item?.id,
         genericName: form.genericName.trim(),
         brandName: form.brandName.trim(),
-        strength: form.strength.trim(),
+        strength: formatStrength(form.strengthAmount, form.strengthUnit),
         dosageForm: form.dosageForm.trim(),
         batchNumber: form.batchNumber.trim(),
         expiryDate: form.expiryDate,
@@ -237,45 +275,114 @@ export function StockEntryModal({
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" noValidate>
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="text-sm font-medium text-ink-secondary">
+              <label
+                htmlFor={genericId}
+                className="text-sm font-medium text-ink-secondary"
+              >
                 Generic name
-                <input
+                <SuggestCombobox
+                  id={genericId}
                   value={form.genericName}
-                  onChange={(event) =>
-                    setForm((prev) => ({ ...prev, genericName: event.target.value }))
+                  options={genericOptions}
+                  disabled={isSubmitting}
+                  className="mt-1"
+                  inputClassName={fieldClass}
+                  placeholder="Type or pick generic…"
+                  onChange={(genericName) =>
+                    setForm((prev) => ({ ...prev, genericName }))
                   }
-                  className={`mt-1 ${fieldClass}`}
+                  onSelectOption={(option) => {
+                    const matches = findMedicinesByGeneric(
+                      medicineSuggestions,
+                      option.value,
+                    )
+                    if (matches.length === 1) {
+                      const match = matches[0]
+                      const strengthParts = parseStrength(match.strength)
+                      setForm((prev) => ({
+                        ...prev,
+                        genericName: match.genericName,
+                        brandName: prev.brandName || match.brandName,
+                        strengthAmount:
+                          prev.strengthAmount || strengthParts.amount,
+                        strengthUnit: prev.strengthAmount
+                          ? prev.strengthUnit
+                          : strengthParts.unit,
+                        dosageForm: match.dosageForm || prev.dosageForm,
+                      }))
+                    }
+                  }}
                 />
               </label>
-              <label className="text-sm font-medium text-ink-secondary">
+              <label
+                htmlFor={brandId}
+                className="text-sm font-medium text-ink-secondary"
+              >
                 Brand name
-                <input
+                <SuggestCombobox
+                  id={brandId}
                   value={form.brandName}
-                  onChange={(event) =>
-                    setForm((prev) => ({ ...prev, brandName: event.target.value }))
+                  options={brandOptions}
+                  disabled={isSubmitting}
+                  className="mt-1"
+                  inputClassName={fieldClass}
+                  placeholder="Type or pick brand…"
+                  onChange={(brandName) =>
+                    setForm((prev) => ({ ...prev, brandName }))
                   }
-                  className={`mt-1 ${fieldClass}`}
+                  onSelectOption={(option) => {
+                    const match = findMedicineByBrand(
+                      medicineSuggestions,
+                      option.value,
+                    )
+                    if (!match) {
+                      return
+                    }
+                    const strengthParts = parseStrength(match.strength)
+                    setForm((prev) => ({
+                      ...prev,
+                      brandName: match.brandName,
+                      genericName: match.genericName || prev.genericName,
+                      strengthAmount: strengthParts.amount || prev.strengthAmount,
+                      strengthUnit: strengthParts.unit || prev.strengthUnit,
+                      dosageForm: match.dosageForm || prev.dosageForm,
+                    }))
+                  }}
                 />
               </label>
-              <label className="text-sm font-medium text-ink-secondary">
-                Strength
-                <input
-                  value={form.strength}
-                  onChange={(event) =>
-                    setForm((prev) => ({ ...prev, strength: event.target.value }))
+              <div className="text-sm font-medium text-ink-secondary">
+                <span id={strengthId}>Strength</span>
+                <StrengthAmountUnitField
+                  amount={form.strengthAmount}
+                  unit={form.strengthUnit}
+                  disabled={isSubmitting}
+                  className="mt-1"
+                  inputClassName={fieldClass}
+                  onChange={({ amount, unit }) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      strengthAmount: amount,
+                      strengthUnit: unit,
+                    }))
                   }
-                  className={`mt-1 ${fieldClass}`}
-                  placeholder="500 mg"
                 />
-              </label>
-              <label className="text-sm font-medium text-ink-secondary">
+              </div>
+              <label
+                htmlFor={formId}
+                className="text-sm font-medium text-ink-secondary"
+              >
                 Dosage form
-                <input
+                <SuggestCombobox
+                  id={formId}
                   value={form.dosageForm}
-                  onChange={(event) =>
-                    setForm((prev) => ({ ...prev, dosageForm: event.target.value }))
+                  options={dosageFormOptions}
+                  disabled={isSubmitting}
+                  className="mt-1"
+                  inputClassName={fieldClass}
+                  placeholder="Tablet / Capsule / Syrup…"
+                  onChange={(dosageForm) =>
+                    setForm((prev) => ({ ...prev, dosageForm }))
                   }
-                  className={`mt-1 ${fieldClass}`}
                 />
               </label>
               <label className="text-sm font-medium text-ink-secondary">

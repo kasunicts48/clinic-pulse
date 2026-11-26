@@ -8,11 +8,8 @@ import {
   Stethoscope,
   Wallet,
 } from 'lucide-react'
-import type { ClinicSubscription, UserRole } from '../../types/clinic'
-import {
-  subscriptionStatusLabel,
-  userRoleLabel,
-} from '../../utils/displayLabels'
+import type { UserRole } from '../../types/clinic'
+import { userRoleLabel } from '../../utils/displayLabels'
 import { BrandMark } from './BrandMark'
 
 export type AppNavId =
@@ -38,7 +35,6 @@ interface AppSidebarProps {
   role: UserRole
   userName: string
   clinicName?: string
-  subscription?: ClinicSubscription
   badges?: Partial<Record<AppNavId, number>>
 }
 
@@ -59,21 +55,6 @@ function NavIcon({ id }: { id: AppNavId }) {
       return <Wallet className={className} aria-hidden />
     case 'super-admin':
       return <Shield className={className} aria-hidden />
-  }
-}
-
-function subscriptionTone(status: ClinicSubscription['status']): string {
-  switch (status) {
-    case 'ACTIVE':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
-    case 'TRIAL':
-      return 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100'
-    case 'GRACE_PERIOD':
-      return 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
-    case 'EXPIRED':
-      return 'border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
-    case 'SUSPENDED':
-      return 'border-border bg-surface-muted text-ink-secondary'
   }
 }
 
@@ -156,7 +137,6 @@ export function AppSidebar({
   role,
   userName,
   clinicName,
-  subscription,
   badges,
 }: AppSidebarProps) {
   const isSuperAdmin = role === 'SUPER_ADMIN'
@@ -211,16 +191,6 @@ export function AppSidebar({
                 {userRoleLabel(role)} workspace
               </p>
             </div>
-            {subscription ? (
-              <p
-                className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${subscriptionTone(subscription.status)}`}
-              >
-                <span className="font-semibold">
-                  {subscriptionStatusLabel(subscription.status)}
-                </span>
-                <span className="opacity-80"> · {subscription.plan.name}</span>
-              </p>
-            ) : null}
           </div>
         ) : null}
 

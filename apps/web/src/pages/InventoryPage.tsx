@@ -1,30 +1,37 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { CatalogImportPreviewModal } from '../components/inventory/CatalogImportPreviewModal'
 import { InventoryAlertSummary } from '../components/inventory/InventoryAlertSummary'
 import { InventoryStockTable } from '../components/inventory/InventoryStockTable'
+import { MultiStockEntryModal } from '../components/inventory/MultiStockEntryModal'
 import {
   StockEntryModal,
   type StockEntryMode,
   type StockEntryPayload,
 } from '../components/inventory/StockEntryModal'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
-import { useConfirm } from '../hooks/useConfirm'
 import { getActiveTenantId } from '../services/authService'
 import {
   createInventoryItem,
+  createInventoryItemsBatch,
   importDrugCatalog,
   listDrugCatalog,
   listInventory,
   updateInventoryItem,
 } from '../services/clinicService'
-import type { InventoryItem } from '../types/clinic'
+import type {
+  ImportCatalogResult,
+  InventoryItem,
+  MasterDrugCatalogItem,
+} from '../types/clinic'
+import type { CreateInventoryItemInput } from '../types/clinicApi'
 import { getExpiryRisk, isLowStock } from '../utils/inventoryStock'
+import { buildStockMedicineSuggestions } from '../utils/stockSuggestions'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 type InventoryFilter = 'ALL' | 'LOW' | 'EXPIRED' | 'D30' | 'D60' | 'D90'
 
 export function InventoryPage() {
-  const confirm = useConfirm()
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
   const [query, setQuery] = useState('')
@@ -32,6 +39,16 @@ export function InventoryPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [modalMode, setModalMode] = useState<StockEntryMode>('create')
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null)
+  const [multiStockOpen, setMultiStockOpen] = useState(false)
+  const [catalogPreviewOpen, setCatalogPreviewOpen] = useState(false)
+  const [catalogPreview, setCatalogPreview] = useState<MasterDrugCatalogItem[]>(
+    [],
+  )
+  const [catalogPreviewLoading, setCatalogPreviewLoading] = useState(false)
+  const [importResult, setImportResult] = useState<ImportCatalogResult | null>(
+    null,
+  )
+  const [importError, setImportError] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState(
     'Dispensary inventory — expiry and reorder alerts are highlighted.',
   )
@@ -47,7 +64,21 @@ export function InventoryPage() {
     queryFn: () => listInventory(TENANT_ID),
   })
 
+  const drugCatalogQuery = useQuery({
+    queryKey: ['drug-catalog', TENANT_ID],
+    queryFn: () => listDrugCatalog(TENANT_ID),
+    staleTime: 5 * 60_000,
+  })
+
   const items = inventoryQuery.data ?? []
+  const medicineSuggestions = useMemo(
+    () =>
+      buildStockMedicineSuggestions({
+        inventory: items,
+        catalog: drugCatalogQuery.data,
+      }),
+    [items, drugCatalogQuery.data],
+  )
 
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLowerCase()
@@ -85,27 +116,53 @@ export function InventoryPage() {
     })
   }, [items, query, filter])
 
-  const importCatalogMutation = useMutation({
-    mutationFn: async () => {
+  const openCatalogPreview = async () => {
+    setImportResult(null)
+    setImportError(null)
+    setCatalogPreviewOpen(true)
+    setCatalogPreviewLoading(true)
+    try {
       const catalog = await listDrugCatalog(TENANT_ID)
-      const activeIds = catalog.filter((item) => item.isActive).map((item) => item.id)
-      if (activeIds.length === 0) {
+      setCatalogPreview(catalog.filter((item) => item.isActive))
+    } catch (error: unknown) {
+      setImportError(
+        toUserFacingMessage(error, "Couldn't load the drug catalog preview."),
+      )
+      setCatalogPreview([])
+    } finally {
+      setCatalogPreviewLoading(false)
+    }
+  }
+
+  const importCatalogMutation = useMutation({
+    mutationFn: async (catalogItemIds: string[]) => {
+      if (catalogItemIds.length === 0) {
         throw new Error('No active master catalog medicines available to import')
       }
-      return importDrugCatalog(TENANT_ID, { catalogItemIds: activeIds })
+      return importDrugCatalog(TENANT_ID, { catalogItemIds })
     },
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ['inventory', TENANT_ID] })
+      const failed = result.failed ?? result.failedCatalogIds?.length ?? 0
+      setImportResult({
+        ...result,
+        failed,
+        failedCatalogIds: result.failedCatalogIds ?? [],
+      })
+      setImportError(null)
       setStatus(
-        `Catalog import: ${result.imported} added, ${result.skipped} skipped (batch ${result.batchNumber}).`,
-        'success',
+        `Catalog import: ${result.imported} imported, ${result.skipped} skipped, ${failed} failed (batch ${result.batchNumber}).`,
+        failed > 0 ? 'error' : 'success',
       )
     },
     onError: (error: unknown) => {
-      setStatus(
-        toUserFacingMessage(error, "Couldn't import the drug catalog."),
-        'error',
+      const message = toUserFacingMessage(
+        error,
+        "Couldn't import the drug catalog.",
       )
+      setImportError(message)
+      setImportResult(null)
+      setStatus(message, 'error')
     },
   })
 
@@ -164,6 +221,25 @@ export function InventoryPage() {
     },
   })
 
+  const multiSaveMutation = useMutation({
+    mutationFn: async (items: CreateInventoryItemInput[]) =>
+      createInventoryItemsBatch(TENANT_ID, { items }),
+    onSuccess: async (result) => {
+      setMultiStockOpen(false)
+      await queryClient.invalidateQueries({ queryKey: ['inventory', TENANT_ID] })
+      setStatus(
+        `Added ${result.created} stock item${result.created === 1 ? '' : 's'} in one batch.`,
+        'success',
+      )
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't save the stock batch."),
+        'error',
+      )
+    },
+  })
+
   return (
     <div className="cp-page">
       <div className="flex flex-wrap items-center justify-end gap-2.5">
@@ -171,21 +247,18 @@ export function InventoryPage() {
           type="button"
           disabled={importCatalogMutation.isPending}
           onClick={() => {
-            void (async () => {
-              const ok = await confirm({
-                title: 'Import baseline catalog?',
-                description:
-                  'Import all active master-catalog medicines into this clinic inventory. Existing matching batches may be skipped.',
-                confirmLabel: 'Import catalog',
-                tone: 'primary',
-              })
-              if (!ok) return
-              importCatalogMutation.mutate()
-            })()
+            void openCatalogPreview()
           }}
           className="cp-btn"
         >
           Import baseline catalog
+        </button>
+        <button
+          type="button"
+          onClick={() => setMultiStockOpen(true)}
+          className="cp-btn"
+        >
+          Add multiple stock items
         </button>
         <button
           type="button"
@@ -270,6 +343,7 @@ export function InventoryPage() {
         open={modalOpen}
         mode={modalMode}
         item={editingItem}
+        medicineSuggestions={medicineSuggestions}
         isSubmitting={saveMutation.isPending}
         onClose={() => {
           setModalOpen(false)
@@ -277,6 +351,43 @@ export function InventoryPage() {
         }}
         onSubmit={(payload) => {
           saveMutation.mutate(payload)
+        }}
+      />
+
+      <MultiStockEntryModal
+        open={multiStockOpen}
+        medicineSuggestions={medicineSuggestions}
+        isSubmitting={multiSaveMutation.isPending}
+        onClose={() => {
+          if (!multiSaveMutation.isPending) {
+            setMultiStockOpen(false)
+          }
+        }}
+        onSubmit={(items) => {
+          multiSaveMutation.mutate(items)
+        }}
+      />
+
+      <CatalogImportPreviewModal
+        open={catalogPreviewOpen}
+        catalog={catalogPreview}
+        inventory={items}
+        isLoading={catalogPreviewLoading}
+        isImporting={importCatalogMutation.isPending}
+        importResult={importResult}
+        importError={importError}
+        onClose={() => {
+          if (importCatalogMutation.isPending) {
+            return
+          }
+          setCatalogPreviewOpen(false)
+          setImportResult(null)
+          setImportError(null)
+        }}
+        onConfirmImport={(catalogItemIds) => {
+          setImportResult(null)
+          setImportError(null)
+          importCatalogMutation.mutate(catalogItemIds)
         }}
       />
     </div>

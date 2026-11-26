@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { KpiCard } from '../components/layout/KpiCard'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
+import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../hooks/useConfirm'
 import { getActiveTenantId } from '../services/authService'
 import {
@@ -56,12 +57,20 @@ function MaskedRevenue({
 
 export function ClinicSummaryPage() {
   const confirm = useConfirm()
+  const { session } = useAuth()
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
+  const sessionRole = session?.user.role
+  const canManageStaffSettings =
+    sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
   const [period, setPeriod] = useState<ClinicSummaryPeriod>('DAILY')
-  const [activeRole, setActiveRole] = useState<SummaryRole>('CLINIC_DOCTOR')
+  const [activeRole, setActiveRole] = useState<SummaryRole>(() =>
+    sessionRole === 'CLINIC_ASSISTANT' ? 'CLINIC_ASSISTANT' : 'CLINIC_DOCTOR',
+  )
   const [exportMessage, setExportMessage] = useState('')
   const [exportTone, setExportTone] = useState<StatusTone>('neutral')
+  const showRestrictAssistantRevenueToggle =
+    canManageStaffSettings && activeRole === 'CLINIC_DOCTOR'
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -150,6 +159,20 @@ export function ClinicSummaryPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {showRestrictAssistantRevenueToggle ? (
+            <label className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-ink-secondary">
+              <input
+                type="checkbox"
+                className="accent-accent"
+                checked={restrictAssistantRevenue}
+                disabled={settingsMutation.isPending}
+                onChange={(event) =>
+                  settingsMutation.mutate(event.target.checked)
+                }
+              />
+              Restrict assistant revenue
+            </label>
+          ) : null}
           <div
             className="inline-flex rounded-2xl border border-border bg-surface-muted/60 p-1"
             role="group"
@@ -178,18 +201,6 @@ export function ClinicSummaryPage() {
               Assistant
             </button>
           </div>
-          <label className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-ink-secondary">
-            <input
-              type="checkbox"
-              className="accent-accent"
-              checked={restrictAssistantRevenue}
-              disabled={settingsMutation.isPending}
-              onChange={(event) =>
-                settingsMutation.mutate(event.target.checked)
-              }
-            />
-            Restrict assistant revenue
-          </label>
         </div>
       </div>
 

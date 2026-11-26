@@ -299,15 +299,6 @@ export function SuperAdminPage() {
                                 Suspend
                               </button>
                             )}
-                            <button
-                              type="button"
-                              className="cp-btn"
-                              onClick={() =>
-                                setImportTenantId(tenant.tenant_id)
-                              }
-                            >
-                              Use for import
-                            </button>
                           </div>
                         </td>
                       </tr>

@@ -51,13 +51,13 @@ function genderLabel(gender: QueueEntry['patient']['gender']): string {
 function statusBadgeClass(status: QueueStatus): string {
   switch (status) {
     case 'WAITING':
-      return 'border-amber-200 bg-amber-50 text-amber-900'
+      return 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
     case 'IN_CONSULTATION':
-      return 'border-sky-200 bg-sky-50 text-sky-900'
+      return 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100'
     case 'READY_FOR_DISPENSING':
-      return 'border-teal-200 bg-teal-50 text-teal-900'
+      return 'border-teal-200 bg-teal-50 text-teal-900 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-100'
     case 'COMPLETED':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-900'
+      return 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
     case 'CANCELLED':
       return 'border-border bg-surface-muted text-muted'
   }
@@ -228,18 +228,21 @@ export function LiveQueueBoard({
 
           return (
             <li key={entry.id} className="px-4 py-3">
-              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-start lg:justify-between">
+              <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_17.5rem] lg:items-start lg:gap-4">
                 <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white dark:text-slate-950">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="inline-flex shrink-0 rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white dark:text-slate-950">
                       {entry.tokenNumber}
                     </span>
-                    <p className="truncate text-base font-semibold text-ink">
+                    <p className="min-w-0 truncate text-base font-semibold text-ink">
                       {patient.fullName}
                     </p>
-                    <span className="text-sm text-muted">
+                    <span className="shrink-0 text-sm text-muted">
                       {patient.age}y · {genderLabel(patient.gender)}
                     </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded-lg border border-border bg-canvas px-2 py-1 text-sm font-medium text-muted">
                       {visitTypeLabel(entry.visitType)}
                     </span>
@@ -250,32 +253,37 @@ export function LiveQueueBoard({
                     </span>
                   </div>
 
-                  <p className="inline-flex items-center gap-1.5 text-sm text-muted">
+                  <p className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted">
                     <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {formatVitalsSummary(vitals)}
+                    <span className="min-w-0 break-words">
+                      {formatVitalsSummary(vitals)}
+                    </span>
                   </p>
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {patient.allergies.map((allergy) => (
-                      <span
-                        key={`${entry.id}-allergy-${allergy}`}
-                        className="inline-flex rounded-lg border border-red-400 bg-red-50 px-2 py-1 text-sm font-semibold text-red-900"
-                      >
-                        Allergy: {allergy}
-                      </span>
-                    ))}
-                    {patient.chronicConditions.map((condition) => (
-                      <span
-                        key={`${entry.id}-chronic-${condition}`}
-                        className="inline-flex rounded-lg border border-orange-400 bg-orange-50 px-2 py-1 text-sm font-medium text-orange-950"
-                      >
-                        {condition}
-                      </span>
-                    ))}
-                  </div>
+                  {patient.allergies.length > 0 ||
+                  patient.chronicConditions.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {patient.allergies.map((allergy) => (
+                        <span
+                          key={`${entry.id}-allergy-${allergy}`}
+                          className="inline-flex max-w-full break-words rounded-lg border border-red-400 bg-red-50 px-2 py-1 text-sm font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100"
+                        >
+                          Allergy: {allergy}
+                        </span>
+                      ))}
+                      {patient.chronicConditions.map((condition) => (
+                        <span
+                          key={`${entry.id}-chronic-${condition}`}
+                          className="inline-flex max-w-full break-words rounded-lg border border-orange-400 bg-orange-50 px-2 py-1 text-sm font-medium text-orange-950 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
+                        >
+                          {condition}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
 
-                <div className="flex flex-wrap gap-2 lg:max-w-md lg:justify-end">
+                <div className="flex flex-wrap content-start gap-2 lg:justify-end">
                   <button
                     type="button"
                     onClick={() => onEditVitals(entry)}

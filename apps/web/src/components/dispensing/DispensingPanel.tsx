@@ -7,7 +7,10 @@ import type {
   SubstitutionLogEntry,
   UserRole,
 } from '../../types/clinic'
-import type { DispensingJob } from '../../types/clinicApi'
+import type {
+  DispenseSubstituteAction,
+  DispensingJob,
+} from '../../types/clinicApi'
 import { formatDiagnoses } from '../../utils/diagnoses'
 import {
   dispenseSourceLabel,
@@ -17,11 +20,41 @@ import {
 export type SubstituteRequest = {
   consultationId: string
   prescriptionItemId: string
-  substitutedMedicineName: string
+  action: DispenseSubstituteAction
+  substitutedMedicineName?: string
   substitutedGenericName?: string
   substitutedStrength?: string
   reason: string
 }
+
+const SUBSTITUTE_REASON_OPTIONS: Record<
+  DispenseSubstituteAction,
+  readonly string[]
+> = {
+  REPLACE_IN_STOCK: [
+    'Prescribed brand out of stock',
+    'Insufficient quantity in stock',
+    'Near-expiry batch avoided — used equivalent',
+    'Same generic available in another brand',
+    'Doctor approved therapeutic equivalent',
+  ],
+  MARK_OUTSIDE: [
+    'Not available in clinic stock',
+    'Patient prefers outside pharmacy',
+    'Specialist / hospital supply advised',
+    'Item not kept in dispensary',
+    'Insurance / price preference for outside purchase',
+  ],
+  REMOVE: [
+    'Patient declined this medicine',
+    'Doctor cancelled this line',
+    'Duplicate / entered in error',
+    'Allergy or safety concern identified at counter',
+    'Already taken / brought from home',
+  ],
+}
+
+const CUSTOM_REASON_VALUE = '__CUSTOM__'
 
 export interface DispensingPanelProps {
   jobs: DispensingJob[]
@@ -60,6 +93,19 @@ function stockForMedicine(
 ): InventoryItem | undefined {
   const brand = item.medicineName.trim().toLowerCase()
   const generic = (item.genericName ?? '').trim().toLowerCase()
+  const strength = (item.strength ?? '').trim().toLowerCase()
+  const exact = inventory.find((stock) => {
+    const stockBrand = stock.brandName.toLowerCase()
+    const stockStrength = stock.strength.toLowerCase()
+    return (
+      stockBrand === brand &&
+      (!strength || stockStrength === strength) &&
+      stock.looseStockQuantity >= item.quantityToDispense
+    )
+  })
+  if (exact) {
+    return exact
+  }
   return inventory.find((stock) => {
     const stockBrand = stock.brandName.toLowerCase()
     const stockGeneric = stock.genericName.toLowerCase()
@@ -69,6 +115,52 @@ function stockForMedicine(
       (generic.length > 0 &&
         (stockGeneric === generic || stockBrand === generic))
     )
+  })
+}
+
+/** In-stock equivalents: same generic preferred, enough qty, not the same brand+strength. */
+function findInStockEquivalents(
+  inventory: InventoryItem[],
+  item: PrescriptionItem,
+): InventoryItem[] {
+  const brand = item.medicineName.trim().toLowerCase()
+  const generic = (item.genericName ?? '').trim().toLowerCase()
+  const strength = (item.strength ?? '').trim().toLowerCase()
+  const qtyNeeded = item.quantityToDispense
+
+  const candidates = inventory.filter((stock) => {
+    if (stock.looseStockQuantity < qtyNeeded) {
+      return false
+    }
+    const stockBrand = stock.brandName.toLowerCase()
+    const stockGeneric = stock.genericName.toLowerCase()
+    const stockStrength = stock.strength.toLowerCase()
+    const sameExactLine =
+      stockBrand === brand &&
+      (!strength || stockStrength === strength)
+    if (sameExactLine) {
+      return false
+    }
+    if (generic) {
+      return stockGeneric === generic
+    }
+    // No generic on Rx: still offer other brands that share the medicine name token.
+    return (
+      stockGeneric.includes(brand) ||
+      brand.includes(stockGeneric) ||
+      stockBrand !== brand
+    )
+  })
+
+  return candidates.sort((a, b) => {
+    const aGenericMatch =
+      generic && a.genericName.toLowerCase() === generic ? 0 : 1
+    const bGenericMatch =
+      generic && b.genericName.toLowerCase() === generic ? 0 : 1
+    if (aGenericMatch !== bGenericMatch) {
+      return aGenericMatch - bGenericMatch
+    }
+    return b.looseStockQuantity - a.looseStockQuantity
   })
 }
 
@@ -88,9 +180,28 @@ export function DispensingPanel({
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(
     null,
   )
-  const [substitutingItemId, setSubstitutingItemId] = useState<string | null>(null)
+  const [substitutingItemId, setSubstitutingItemId] = useState<string | null>(
+    null,
+  )
   const [substituteInventoryId, setSubstituteInventoryId] = useState('')
-  const [substituteReason, setSubstituteReason] = useState('')
+  const [substituteReasonOption, setSubstituteReasonOption] = useState('')
+  const [substituteCustomReason, setSubstituteCustomReason] = useState('')
+  const [substituteMode, setSubstituteMode] = useState<
+    'REPLACE_IN_STOCK' | 'MARK_OUTSIDE' | 'REMOVE'
+  >('REPLACE_IN_STOCK')
+
+  const resetSubstituteForm = () => {
+    setSubstitutingItemId(null)
+    setSubstituteInventoryId('')
+    setSubstituteReasonOption('')
+    setSubstituteCustomReason('')
+    setSubstituteMode('REPLACE_IN_STOCK')
+  }
+
+  const resolvedSubstituteReason =
+    substituteReasonOption === CUSTOM_REASON_VALUE
+      ? substituteCustomReason.trim()
+      : substituteReasonOption.trim()
 
   useEffect(() => {
     if (!preferredQueueEntryId || jobs.length === 0) {
@@ -139,17 +250,29 @@ export function DispensingPanel({
     if (!current) {
       return []
     }
-    const currentGeneric = (current.genericName ?? '').toLowerCase()
-    return inventory.filter((stock) => {
-      if (stock.looseStockQuantity <= 0) {
-        return false
-      }
-      if (!currentGeneric) {
-        return true
-      }
-      return stock.genericName.toLowerCase() === currentGeneric
-    })
+    return findInStockEquivalents(inventory, current)
   }, [activeJob, substitutingItemId, inventory])
+
+  useEffect(() => {
+    if (!substitutingItemId) {
+      return
+    }
+    if (inStockAlternatives.length === 0) {
+      setSubstituteMode((prev) => {
+        if (prev === 'REPLACE_IN_STOCK') {
+          setSubstituteReasonOption('')
+          setSubstituteCustomReason('')
+          return 'MARK_OUTSIDE'
+        }
+        return prev
+      })
+      setSubstituteInventoryId('')
+      return
+    }
+    setSubstituteMode((prev) =>
+      prev === 'MARK_OUTSIDE' || prev === 'REMOVE' ? prev : 'REPLACE_IN_STOCK',
+    )
+  }, [substitutingItemId, inStockAlternatives.length])
 
   if (isLoading) {
     return (
@@ -317,12 +440,14 @@ export function DispensingPanel({
                             onClick={() => {
                               setSubstitutingItemId(item.id)
                               setSubstituteInventoryId('')
-                              setSubstituteReason('')
+                              setSubstituteReasonOption('')
+                              setSubstituteCustomReason('')
+                              setSubstituteMode('REPLACE_IN_STOCK')
                             }}
                             className="mt-1 inline-flex items-center gap-1 rounded border border-border-strong bg-canvas px-2 py-1 font-medium text-ink-secondary hover:bg-surface disabled:opacity-50"
                           >
                             <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                            Substitute
+                            {unavailable ? 'Resolve stock' : 'Substitute'}
                           </button>
                         </div>
                       </div>
@@ -330,36 +455,130 @@ export function DispensingPanel({
                       {isSubstituting ? (
                         <div className="mt-3 space-y-2 rounded border border-amber-300 bg-amber-50 p-2">
                           <p className="text-sm font-semibold text-amber-950">
-                            Substitute with in-stock equivalent (reason required)
+                            Resolve dispensing for this line
                           </p>
-                          <select
-                            value={substituteInventoryId}
-                            onChange={(event) =>
-                              setSubstituteInventoryId(event.target.value)
-                            }
-                            className="w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-sm"
+                          <p className="text-xs text-amber-900/80">
+                            Prefer an in-stock equivalent. If none fit, mark as
+                            outside pharmacy / take-out or remove the line.
+                          </p>
+
+                          <div
+                            className="flex flex-wrap gap-1.5"
+                            role="tablist"
+                            aria-label="Substitution action"
                           >
-                            <option value="">Select stock item…</option>
-                            {inStockAlternatives.map((alt) => (
-                              <option key={alt.id} value={alt.id}>
-                                {alt.brandName} {alt.strength} ({alt.genericName})
-                                — {alt.looseStockQuantity} {alt.looseUnit}
-                              </option>
+                            {(
+                              [
+                                ['REPLACE_IN_STOCK', 'In-stock equivalent'],
+                                ['MARK_OUTSIDE', 'Outside / take-out'],
+                                ['REMOVE', 'Remove line'],
+                              ] as const
+                            ).map(([mode, label]) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                role="tab"
+                                aria-selected={substituteMode === mode}
+                                disabled={
+                                  mode === 'REPLACE_IN_STOCK' &&
+                                  inStockAlternatives.length === 0
+                                }
+                                onClick={() => {
+                                  setSubstituteMode(mode)
+                                  setSubstituteReasonOption('')
+                                  setSubstituteCustomReason('')
+                                  if (mode !== 'REPLACE_IN_STOCK') {
+                                    setSubstituteInventoryId('')
+                                  }
+                                }}
+                                className={
+                                  substituteMode === mode
+                                    ? 'cp-chip-active'
+                                    : 'cp-chip disabled:opacity-50'
+                                }
+                              >
+                                {label}
+                                {mode === 'REPLACE_IN_STOCK'
+                                  ? ` (${inStockAlternatives.length})`
+                                  : ''}
+                              </button>
                             ))}
-                          </select>
-                          <textarea
-                            value={substituteReason}
-                            onChange={(event) =>
-                              setSubstituteReason(event.target.value)
-                            }
-                            rows={2}
-                            placeholder="Reason visible to the doctor…"
-                            className="w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-sm"
-                          />
-                          <div className="flex gap-2">
+                          </div>
+
+                          {substituteMode === 'REPLACE_IN_STOCK' ? (
+                            inStockAlternatives.length === 0 ? (
+                              <p className="rounded border border-amber-200 bg-surface px-2 py-2 text-sm text-amber-950">
+                                No in-stock equivalents with enough quantity.
+                                Choose outside pharmacy or remove this line.
+                              </p>
+                            ) : (
+                              <select
+                                value={substituteInventoryId}
+                                onChange={(event) =>
+                                  setSubstituteInventoryId(event.target.value)
+                                }
+                                className="w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-sm"
+                              >
+                                <option value="">Select in-stock equivalent…</option>
+                                {inStockAlternatives.map((alt) => (
+                                  <option key={alt.id} value={alt.id}>
+                                    {alt.brandName} {alt.strength} (
+                                    {alt.genericName}) — {alt.looseStockQuantity}{' '}
+                                    {alt.looseUnit}
+                                  </option>
+                                ))}
+                              </select>
+                            )
+                          ) : null}
+
+                          {substituteMode === 'MARK_OUTSIDE' ? (
+                            <p className="text-sm text-amber-950">
+                              This line will move to outside pharmacy / take-out
+                              and will not deduct clinic stock.
+                            </p>
+                          ) : null}
+                          {substituteMode === 'REMOVE' ? (
+                            <p className="text-sm text-amber-950">
+                              This prescription line will be removed from the
+                              dispensary list after confirmation.
+                            </p>
+                          ) : null}
+
+                          <label className="block text-xs font-medium text-amber-950">
+                            Reason
+                            <select
+                              value={substituteReasonOption}
+                              onChange={(event) =>
+                                setSubstituteReasonOption(event.target.value)
+                              }
+                              className="mt-1 w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-sm text-ink"
+                            >
+                              <option value="">Select reason…</option>
+                              {SUBSTITUTE_REASON_OPTIONS[substituteMode].map(
+                                (option) => (
+                                  <option key={option} value={option}>
+                                    {option}
+                                  </option>
+                                ),
+                              )}
+                              <option value={CUSTOM_REASON_VALUE}>Other…</option>
+                            </select>
+                          </label>
+                          {substituteReasonOption === CUSTOM_REASON_VALUE ? (
+                            <textarea
+                              value={substituteCustomReason}
+                              onChange={(event) =>
+                                setSubstituteCustomReason(event.target.value)
+                              }
+                              rows={2}
+                              placeholder="Enter custom reason (visible to the doctor)…"
+                              className="w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-sm"
+                            />
+                          ) : null}
+                          <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
-                              onClick={() => setSubstitutingItemId(null)}
+                              onClick={resetSubstituteForm}
                               className="rounded border border-border-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink-secondary"
                             >
                               Cancel
@@ -368,31 +587,79 @@ export function DispensingPanel({
                               type="button"
                               disabled={
                                 isBusy ||
-                                !substituteInventoryId ||
-                                !substituteReason.trim()
+                                !resolvedSubstituteReason ||
+                                (substituteMode === 'REPLACE_IN_STOCK' &&
+                                  !substituteInventoryId)
                               }
                               onClick={() => {
-                                const chosen = inventory.find(
-                                  (entry) => entry.id === substituteInventoryId,
-                                )
-                                if (!chosen) {
-                                  return
-                                }
-                                onSubstitute({
-                                  consultationId: activeJob.consultation.id,
-                                  prescriptionItemId: item.id,
-                                  substitutedMedicineName: chosen.brandName,
-                                  substitutedGenericName: chosen.genericName,
-                                  substitutedStrength: chosen.strength,
-                                  reason: substituteReason.trim(),
-                                })
-                                setSubstitutingItemId(null)
-                                setSubstituteInventoryId('')
-                                setSubstituteReason('')
+                                void (async () => {
+                                  const reason = resolvedSubstituteReason
+                                  if (!reason) {
+                                    return
+                                  }
+
+                                  if (substituteMode === 'REPLACE_IN_STOCK') {
+                                    const chosen = inventory.find(
+                                      (entry) =>
+                                        entry.id === substituteInventoryId,
+                                    )
+                                    if (!chosen) {
+                                      return
+                                    }
+                                    onSubstitute({
+                                      consultationId: activeJob.consultation.id,
+                                      prescriptionItemId: item.id,
+                                      action: 'REPLACE_IN_STOCK',
+                                      substitutedMedicineName: chosen.brandName,
+                                      substitutedGenericName: chosen.genericName,
+                                      substitutedStrength: chosen.strength,
+                                      reason,
+                                    })
+                                    resetSubstituteForm()
+                                    return
+                                  }
+
+                                  if (substituteMode === 'MARK_OUTSIDE') {
+                                    const ok = await confirm({
+                                      title: 'Mark as outside pharmacy?',
+                                      description: `${item.medicineName} will be take-out / outside pharmacy and will not use clinic stock.`,
+                                      confirmLabel: 'Mark outside',
+                                      tone: 'primary',
+                                    })
+                                    if (!ok) return
+                                    onSubstitute({
+                                      consultationId: activeJob.consultation.id,
+                                      prescriptionItemId: item.id,
+                                      action: 'MARK_OUTSIDE',
+                                      reason,
+                                    })
+                                    resetSubstituteForm()
+                                    return
+                                  }
+
+                                  const ok = await confirm({
+                                    title: 'Remove this prescription line?',
+                                    description: `${item.medicineName} will be removed from dispensing. This cannot be undone from the board.`,
+                                    confirmLabel: 'Remove line',
+                                    tone: 'danger',
+                                  })
+                                  if (!ok) return
+                                  onSubstitute({
+                                    consultationId: activeJob.consultation.id,
+                                    prescriptionItemId: item.id,
+                                    action: 'REMOVE',
+                                    reason,
+                                  })
+                                  resetSubstituteForm()
+                                })()
                               }}
                               className="rounded border border-accent bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
                             >
-                              Record substitution
+                              {substituteMode === 'REPLACE_IN_STOCK'
+                                ? 'Record substitution'
+                                : substituteMode === 'MARK_OUTSIDE'
+                                  ? 'Confirm outside / take-out'
+                                  : 'Confirm remove'}
                             </button>
                           </div>
                         </div>
@@ -447,9 +714,9 @@ export function DispensingPanel({
                     <tr>
                       <th className="px-3 py-2 font-semibold">When</th>
                       <th className="px-3 py-2 font-semibold">Original</th>
-                      <th className="px-3 py-2 font-semibold">Substituted</th>
+                      <th className="px-3 py-2 font-semibold">Outcome</th>
                       <th className="px-3 py-2 font-semibold">Reason</th>
-                      <th className="px-3 py-2 font-semibold">By</th>
+                      <th className="px-3 py-2 font-semibold">By role</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">

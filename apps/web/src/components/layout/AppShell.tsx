@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { ClinicSubscription, UserRole } from '../../types/clinic'
+import type { UserRole } from '../../types/clinic'
 import { AppHeader } from './AppHeader'
 import { AppSidebar, type AppNavId } from './AppSidebar'
 
@@ -9,7 +9,6 @@ export interface AppShellProps {
   role: UserRole
   userName: string
   clinicName?: string
-  subscription?: ClinicSubscription
   badges?: Partial<Record<AppNavId, number>>
   title: string
   subtitle?: string
@@ -25,7 +24,6 @@ export function AppShell({
   role,
   userName,
   clinicName,
-  subscription,
   badges,
   title,
   subtitle,
@@ -46,7 +44,6 @@ export function AppShell({
         role={role}
         userName={userName}
         clinicName={clinicName}
-        subscription={subscription}
         badges={badges}
       />
       <div className="flex min-w-0 flex-1 flex-col">

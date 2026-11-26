@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuditActor } from '../common/types/audit-actor';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateInventoryItemDto } from './dto/create-inventory-item.dto';
+import { CreateInventoryItemsBatchDto } from './dto/create-inventory-items-batch.dto';
 import { CreateSubstitutionLogDto } from './dto/create-substitution-log.dto';
 import { ReceiveStockDto } from './dto/receive-stock.dto';
 import { UpdateInventoryItemDto } from './dto/update-inventory-item.dto';
@@ -16,6 +17,8 @@ import {
   convertPacksToLooseUnits,
 } from './inventory.math';
 import { mapInventoryItem, mapSubstitutionLog } from './inventory.mapper';
+
+type InventoryDb = Prisma.TransactionClient | PrismaService;
 
 @Injectable()
 export class InventoryService {
@@ -103,6 +106,74 @@ export class InventoryService {
     dto: CreateInventoryItemDto,
     actor?: AuditActor,
   ) {
+    const item = await this.createInventoryRow(this.prisma, tenantId, dto);
+    await this.recordCreateAudit(tenantId, item, actor);
+    return mapInventoryItem(item);
+  }
+
+  async createBatch(
+    tenantId: string,
+    dto: CreateInventoryItemsBatchDto,
+    actor?: AuditActor,
+  ) {
+    const seenBatchKeys = new Set<string>();
+    for (let index = 0; index < dto.items.length; index += 1) {
+      const row = dto.items[index];
+      const brand = row.brandName.trim().toLowerCase();
+      const batch = row.batchNumber.trim().toLowerCase();
+      const key = `${brand}::${batch}`;
+      if (seenBatchKeys.has(key)) {
+        throw new BadRequestException(
+          `Row ${index + 1}: duplicate brand/batch "${row.brandName.trim()}" / "${row.batchNumber.trim()}" in this request`,
+        );
+      }
+      seenBatchKeys.add(key);
+
+      const packs = row.initialPackQuantity ?? 0;
+      const loose = row.initialLooseQuantity ?? 0;
+      if (packs <= 0 && loose <= 0) {
+        throw new BadRequestException(
+          `Row ${index + 1}: add stock via packs and/or loose units`,
+        );
+      }
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const rows = [];
+      for (let index = 0; index < dto.items.length; index += 1) {
+        const row = dto.items[index];
+        const brandName = row.brandName.trim();
+        const batchNumber = row.batchNumber.trim();
+        const existing = await tx.inventoryItem.findFirst({
+          where: { tenantId, brandName, batchNumber },
+          select: { id: true },
+        });
+        if (existing) {
+          throw new BadRequestException(
+            `Row ${index + 1}: "${brandName}" batch "${batchNumber}" already exists in inventory`,
+          );
+        }
+        rows.push(await this.createInventoryRow(tx, tenantId, row));
+      }
+      return rows;
+    });
+
+    for (const item of created) {
+      await this.recordCreateAudit(tenantId, item, actor);
+    }
+
+    return {
+      tenant_id: tenantId,
+      created: created.length,
+      items: created.map((item) => mapInventoryItem(item)),
+    };
+  }
+
+  private async createInventoryRow(
+    db: InventoryDb,
+    tenantId: string,
+    dto: CreateInventoryItemDto,
+  ) {
     const packs = dto.initialPackQuantity ?? 0;
     const extraLoose = dto.initialLooseQuantity ?? 0;
     const looseFromPacks = convertPacksToLooseUnits(
@@ -115,7 +186,7 @@ export class InventoryService {
       dto.looseUnitsPerPack,
     ).packs;
 
-    const item = await this.prisma.inventoryItem.create({
+    return db.inventoryItem.create({
       data: {
         tenantId,
         genericName: dto.genericName.trim(),
@@ -134,25 +205,34 @@ export class InventoryService {
         sellingPricePerLoose: dto.sellingPricePerLoose,
       },
     });
+  }
 
-    if (looseStockQuantity !== 0 || packs !== 0) {
-      await this.audit.record({
-        tenantId,
-        actorUserId: actor?.userId,
-        actorRole: actor?.role,
-        action: AuditAction.STOCK_ADJUSTMENT,
-        entityType: 'InventoryItem',
-        entityId: item.id,
-        metadata: {
-          operation: 'create',
-          looseStockQuantity,
-          packQuantity,
-        },
-        ipAddress: actor?.ipAddress,
-      });
+  private async recordCreateAudit(
+    tenantId: string,
+    item: {
+      id: string;
+      looseStockQuantity: number;
+      packQuantity: number;
+    },
+    actor?: AuditActor,
+  ) {
+    if (item.looseStockQuantity === 0 && item.packQuantity === 0) {
+      return;
     }
-
-    return mapInventoryItem(item);
+    await this.audit.record({
+      tenantId,
+      actorUserId: actor?.userId,
+      actorRole: actor?.role,
+      action: AuditAction.STOCK_ADJUSTMENT,
+      entityType: 'InventoryItem',
+      entityId: item.id,
+      metadata: {
+        operation: 'create',
+        looseStockQuantity: item.looseStockQuantity,
+        packQuantity: item.packQuantity,
+      },
+      ipAddress: actor?.ipAddress,
+    });
   }
 
   async update(
@@ -332,6 +412,9 @@ export class InventoryService {
       entityId: log.id,
       metadata: {
         consultationId: dto.consultationId,
+        action: 'REPLACE_IN_STOCK',
+        reason: dto.reason.trim(),
+        role: dto.substitutedByRole,
         originalMedicine: dto.originalMedicine.trim(),
         substitutedMedicine: dto.substitutedMedicine.trim(),
       },

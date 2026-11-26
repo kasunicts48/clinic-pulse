@@ -101,7 +101,7 @@ export function PatientSearchPanel({
             spellCheck={false}
             aria-controls={listId}
             aria-autocomplete="list"
-            className="cp-input py-3 pr-24 pl-10"
+            className="cp-input py-3 pr-24 pl-10 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
           <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
             {query ? (

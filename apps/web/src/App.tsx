@@ -128,7 +128,6 @@ function AuthenticatedWorkspace() {
       role={role}
       userName={session!.user.fullName}
       clinicName={clinicQuery.data?.name}
-      subscription={subscriptionQuery.data}
       badges={{
         queue: waitingCount,
         dispensing: dispensingCount,
@@ -137,7 +136,7 @@ function AuthenticatedWorkspace() {
       subtitle={meta.subtitle}
       onLogout={logout}
       banner={
-        !isSuperAdmin ? (
+        !isSuperAdmin && view !== 'billing' ? (
           <div className="cp-no-print">
             <SubscriptionStatusBanner
               subscription={subscriptionQuery.data}

@@ -119,13 +119,13 @@ export function DispensingPage({
     onSuccess: async (result) => {
       await invalidateAll()
       setStatus(
-        `Substitution recorded: ${result.log.originalMedicine} → ${result.log.substitutedMedicine}`,
+        `Dispensing change recorded: ${result.log.originalMedicine} → ${result.log.substitutedMedicine}`,
         'success',
       )
     },
     onError: (error: unknown) => {
       setStatus(
-        toUserFacingMessage(error, "Couldn't record the substitution."),
+        toUserFacingMessage(error, "Couldn't record the dispensing change."),
         'error',
       )
     },

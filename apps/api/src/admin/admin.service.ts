@@ -349,6 +349,9 @@ export class AdminService implements OnModuleInit {
       throw new BadRequestException('No active catalog items matched the request');
     }
 
+    const foundIds = new Set(catalogItems.map((item) => item.id));
+    const failedCatalogIds = uniqueIds.filter((id) => !foundIds.has(id));
+
     const batchNumber = (dto.batchNumber?.trim() || CATALOG_BATCH_PREFIX).slice(
       0,
       60,
@@ -402,8 +405,10 @@ export class AdminService implements OnModuleInit {
       requested: uniqueIds.length,
       imported: created.length,
       skipped: skipped.length,
+      failed: failedCatalogIds.length,
       createdInventoryIds: created,
       skippedCatalogIds: skipped,
+      failedCatalogIds,
       batchNumber,
       expiryDate: expiryDate.toISOString().slice(0, 10),
     };

@@ -1,5 +1,22 @@
-import { IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsEnum,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 import { UserRole } from '@prisma/client';
+
+export const DISPENSE_SUBSTITUTE_ACTIONS = [
+  'REPLACE_IN_STOCK',
+  'MARK_OUTSIDE',
+  'REMOVE',
+] as const;
+
+export type DispenseSubstituteAction =
+  (typeof DISPENSE_SUBSTITUTE_ACTIONS)[number];
 
 export class SubstituteDispenseItemDto {
   @IsString()
@@ -10,10 +27,14 @@ export class SubstituteDispenseItemDto {
   @MinLength(1)
   prescriptionItemId!: string;
 
+  @IsIn(DISPENSE_SUBSTITUTE_ACTIONS)
+  action!: DispenseSubstituteAction;
+
+  @ValidateIf((dto: SubstituteDispenseItemDto) => dto.action === 'REPLACE_IN_STOCK')
   @IsString()
   @MinLength(1)
   @MaxLength(120)
-  substitutedMedicineName!: string;
+  substitutedMedicineName?: string;
 
   @IsOptional()
   @IsString()

@@ -31,7 +31,6 @@ import {
   updateQueueVitals,
 } from '../services/clinicService'
 import { getActiveTenantId } from '../services/authService'
-import { KpiCard } from '../components/layout/KpiCard'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import type { Patient, QueueEntry, QueueStatus, Vitals } from '../types/clinic'
@@ -271,21 +270,6 @@ export function QueuePage({
         queueCounts={queueCounts}
         onRoleChange={setRole}
       />
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Waiting" value={queueCounts.WAITING} tone="warning" />
-        <KpiCard
-          label="In consultation"
-          value={queueCounts.IN_CONSULTATION}
-          tone="accent"
-        />
-        <KpiCard
-          label="Ready to dispense"
-          value={queueCounts.READY_FOR_DISPENSING}
-          tone="success"
-        />
-        <KpiCard label="Completed today" value={queueCounts.COMPLETED} />
-      </div>
 
       <StatusBanner message={statusMessage} tone={statusTone} />
 

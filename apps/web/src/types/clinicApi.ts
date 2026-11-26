@@ -64,6 +64,16 @@ export type CreateInventoryItemInput = Omit<
   initialLooseQuantity?: number
 }
 
+export type CreateInventoryItemsBatchInput = {
+  items: CreateInventoryItemInput[]
+}
+
+export type CreateInventoryItemsBatchResult = {
+  tenant_id: string
+  created: number
+  items: InventoryItem[]
+}
+
 export type UpdateInventoryItemInput = {
   inventoryItemId: string
   genericName?: string
@@ -104,10 +114,16 @@ export type DispensingJob = {
   alreadyDispensed: boolean
 }
 
+export type DispenseSubstituteAction =
+  | 'REPLACE_IN_STOCK'
+  | 'MARK_OUTSIDE'
+  | 'REMOVE'
+
 export type SubstituteDispenseItemInput = {
   consultationId: string
   prescriptionItemId: string
-  substitutedMedicineName: string
+  action: DispenseSubstituteAction
+  substitutedMedicineName?: string
   substitutedGenericName?: string
   substitutedStrength?: string
   reason: string
