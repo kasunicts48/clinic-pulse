@@ -7,6 +7,7 @@ import { Prisma, QueueStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddToQueueDto } from './dto/add-to-queue.dto';
 import { VitalsDto } from './dto/vitals.dto';
+import { sortQueueEntriesByPriority } from './queue-order';
 import {
   emptyVitals,
   mapClinicProfile,
@@ -45,10 +46,11 @@ export class QueueService {
           },
         },
       },
+      // Fetch scoped to tenant + today; priority sort applied in memory.
       orderBy: [{ createdAt: 'asc' }],
     });
 
-    return entries.map(mapQueueEntry);
+    return sortQueueEntriesByPriority(entries.map(mapQueueEntry));
   }
 
   async addToQueue(tenantId: string, dto: AddToQueueDto) {

@@ -43,6 +43,7 @@ import type {
   SaveConsultationInput,
   SubstituteDispenseItemInput,
   UpdateInventoryItemInput,
+  UpdatePatientInput,
 } from '../types/clinicApi'
 
 export type ApiClinicConfig = {
@@ -261,6 +262,21 @@ export async function registerPatient(
       clinicPatientCode: input.clinicPatientCode,
     }),
   })
+}
+
+export async function updatePatient(
+  tenantId: string,
+  patientId: string,
+  input: UpdatePatientInput,
+): Promise<Patient> {
+  return apiRequest<Patient>(
+    tenantId,
+    `/patients/${encodeURIComponent(patientId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+  )
 }
 
 export async function getPatientVisitHistory(
@@ -766,4 +782,5 @@ export type {
   SaveConsultationInput,
   SubstituteDispenseItemInput,
   UpdateInventoryItemInput,
+  UpdatePatientInput,
 } from '../types/clinicApi'

@@ -26,6 +26,7 @@ import {
   getTodayQueue,
   registerPatient,
   searchPatients,
+  updatePatient,
   updateQueueStatus,
   updateQueueVitals,
 } from '../services/clinicService'
@@ -69,8 +70,13 @@ export function QueuePage({
   onOpenDispensing,
 }: QueuePageProps) {
   const confirm = useConfirm()
-  const { effectiveRole } = useRolePreview()
+  const { sessionRole, effectiveRole } = useRolePreview()
   const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
+  const canEditClinicalFactors =
+    sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
+  const [clinicalFactorsError, setClinicalFactorsError] = useState<string | null>(
+    null,
+  )
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
   const clinicQueryKey = ['clinic', TENANT_ID] as const
@@ -182,6 +188,37 @@ export function QueuePage({
       setStatus(
         toUserFacingMessage(error, "Couldn't update the queue status."),
         'error',
+      )
+    },
+  })
+
+  const updateClinicalFactorsMutation = useMutation({
+    mutationFn: (input: {
+      patientId: string
+      allergies: string[]
+      chronicConditions: string[]
+    }) =>
+      updatePatient(TENANT_ID, input.patientId, {
+        allergies: input.allergies,
+        chronicConditions: input.chronicConditions,
+      }),
+    onSuccess: async (patient) => {
+      setClinicalFactorsError(null)
+      setHistoryPatient(patient)
+      await queryClient.invalidateQueries({ queryKey: queueQueryKey })
+      if (debouncedQuery) {
+        await queryClient.invalidateQueries({
+          queryKey: patientsSearchKey(debouncedQuery),
+        })
+      }
+      setStatus(
+        `Updated allergies and chronic conditions for ${patient.fullName}.`,
+        'success',
+      )
+    },
+    onError: (error: unknown) => {
+      setClinicalFactorsError(
+        toUserFacingMessage(error, "Couldn't update clinical factors."),
       )
     },
   })
@@ -383,7 +420,24 @@ export function QueuePage({
       <PatientHistoryDrawer
         open={historyPatient !== null}
         patient={historyPatient}
-        onClose={() => setHistoryPatient(null)}
+        onClose={() => {
+          setClinicalFactorsError(null)
+          setHistoryPatient(null)
+        }}
+        canEditClinicalFactors={canEditClinicalFactors}
+        isSavingClinicalFactors={updateClinicalFactorsMutation.isPending}
+        clinicalFactorsError={clinicalFactorsError}
+        onSaveClinicalFactors={(input) => {
+          if (!historyPatient) {
+            return
+          }
+          setClinicalFactorsError(null)
+          updateClinicalFactorsMutation.mutate({
+            patientId: historyPatient.id,
+            allergies: input.allergies,
+            chronicConditions: input.chronicConditions,
+          })
+        }}
       />
       <EditVitalsModal
         open={vitalsEntry !== null}

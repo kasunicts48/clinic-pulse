@@ -1,11 +1,25 @@
-import { X } from 'lucide-react'
-import { useEffect, useId, useMemo } from 'react'
+import { Pencil, X } from 'lucide-react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import type { Patient, VisitRecord, Vitals } from '../../types/clinic'
+import {
+  ALLERGY_SUGGESTIONS,
+  CHRONIC_CONDITION_SUGGESTIONS,
+  uniqueClinicalTags,
+} from '../../utils/clinicalFactorSuggestions'
+import { SuggestChipField } from '../ui/SuggestChipField'
 
 export interface PatientHistoryDrawerProps {
   open: boolean
   patient: Patient | null
   onClose: () => void
+  /** When true, doctor/admin can edit allergies & chronic conditions. */
+  canEditClinicalFactors?: boolean
+  isSavingClinicalFactors?: boolean
+  clinicalFactorsError?: string | null
+  onSaveClinicalFactors?: (input: {
+    allergies: string[]
+    chronicConditions: string[]
+  }) => void
 }
 
 function genderLabel(gender: Patient['gender']): string {
@@ -47,8 +61,15 @@ export function PatientHistoryDrawer({
   open,
   patient,
   onClose,
+  canEditClinicalFactors = false,
+  isSavingClinicalFactors = false,
+  clinicalFactorsError = null,
+  onSaveClinicalFactors,
 }: PatientHistoryDrawerProps) {
   const titleId = useId()
+  const [editingFactors, setEditingFactors] = useState(false)
+  const [allergyDraft, setAllergyDraft] = useState<string[]>([])
+  const [chronicDraft, setChronicDraft] = useState<string[]>([])
 
   useEffect(() => {
     if (!open) {
@@ -57,12 +78,26 @@ export function PatientHistoryDrawer({
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
+        if (editingFactors) {
+          setEditingFactors(false)
+          return
+        }
         onClose()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  }, [open, onClose, editingFactors])
+
+  useEffect(() => {
+    if (!open || !patient) {
+      setEditingFactors(false)
+      return
+    }
+    setAllergyDraft(patient.allergies)
+    setChronicDraft(patient.chronicConditions)
+    setEditingFactors(false)
+  }, [open, patient])
 
   const visits = useMemo(
     () => (patient ? sortChronological(patient.visitHistory) : []),
@@ -128,39 +163,117 @@ export function PatientHistoryDrawer({
           </section>
 
           <section
-            className="space-y-2 rounded-md border border-red-300 bg-red-50 px-3 py-2.5"
+            className="space-y-2 rounded-md border border-red-300 bg-red-50 px-3 py-2.5 dark:border-red-800 dark:bg-red-950/30"
             aria-label="Allergy and chronic condition summary"
           >
-            <h3 className="text-xs font-semibold tracking-wide text-red-900 uppercase">
-              Risk summary
-            </h3>
-            {hasAllergies ? (
-              <div className="flex flex-wrap gap-1.5">
-                {patient.allergies.map((allergy) => (
-                  <span
-                    key={allergy}
-                    className="inline-flex rounded border border-red-400 bg-surface px-1.5 py-0.5 text-xs font-semibold text-red-900"
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold tracking-wide text-red-900 uppercase dark:text-red-100">
+                Risk summary
+              </h3>
+              {canEditClinicalFactors && !editingFactors ? (
+                <button
+                  type="button"
+                  className="cp-btn !min-h-7 !px-2 !py-1 text-xs"
+                  onClick={() => {
+                    setAllergyDraft(patient.allergies)
+                    setChronicDraft(patient.chronicConditions)
+                    setEditingFactors(true)
+                  }}
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit
+                </button>
+              ) : null}
+            </div>
+
+            {editingFactors ? (
+              <div className="space-y-3 rounded-md border border-border bg-surface p-3">
+                <SuggestChipField
+                  id="history-edit-allergies"
+                  label="Known allergies"
+                  values={allergyDraft}
+                  suggestions={ALLERGY_SUGGESTIONS}
+                  tone="allergy"
+                  disabled={isSavingClinicalFactors}
+                  placeholder="Search penicillin, sulfa, NSAID…"
+                  onChange={setAllergyDraft}
+                />
+                <SuggestChipField
+                  id="history-edit-chronic"
+                  label="Chronic conditions"
+                  values={chronicDraft}
+                  suggestions={CHRONIC_CONDITION_SUGGESTIONS}
+                  tone="chronic"
+                  disabled={isSavingClinicalFactors}
+                  placeholder="Search hypertension, asthma, diabetes…"
+                  onChange={setChronicDraft}
+                />
+                {clinicalFactorsError ? (
+                  <p className="text-xs text-danger">{clinicalFactorsError}</p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="cp-btn"
+                    disabled={isSavingClinicalFactors}
+                    onClick={() => {
+                      setAllergyDraft(patient.allergies)
+                      setChronicDraft(patient.chronicConditions)
+                      setEditingFactors(false)
+                    }}
                   >
-                    Allergy: {allergy}
-                  </span>
-                ))}
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="cp-btn-primary"
+                    disabled={isSavingClinicalFactors || !onSaveClinicalFactors}
+                    onClick={() => {
+                      onSaveClinicalFactors?.({
+                        allergies: uniqueClinicalTags(allergyDraft),
+                        chronicConditions: uniqueClinicalTags(chronicDraft),
+                      })
+                    }}
+                  >
+                    {isSavingClinicalFactors ? 'Saving…' : 'Save factors'}
+                  </button>
+                </div>
               </div>
             ) : (
-              <p className="text-xs text-red-800/80">No known allergies on file.</p>
-            )}
-            {hasChronic ? (
-              <div className="flex flex-wrap gap-1.5">
-                {patient.chronicConditions.map((condition) => (
-                  <span
-                    key={condition}
-                    className="inline-flex rounded border border-orange-400 bg-orange-50 px-1.5 py-0.5 text-xs font-medium text-orange-950"
-                  >
-                    {condition}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-red-800/80">No chronic conditions on file.</p>
+              <>
+                {hasAllergies ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {patient.allergies.map((allergy) => (
+                      <span
+                        key={allergy}
+                        className="inline-flex rounded border border-red-400 bg-surface px-1.5 py-0.5 text-xs font-semibold text-red-900 dark:border-red-700 dark:text-red-100"
+                      >
+                        Allergy: {allergy}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-red-800/80 dark:text-red-200/80">
+                    No known allergies on file.
+                  </p>
+                )}
+                {hasChronic ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {patient.chronicConditions.map((condition) => (
+                      <span
+                        key={condition}
+                        className="inline-flex rounded border border-orange-400 bg-orange-50 px-1.5 py-0.5 text-xs font-medium text-orange-950 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
+                      >
+                        {condition}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-red-800/80 dark:text-red-200/80">
+                    No chronic conditions on file.
+                  </p>
+                )}
+              </>
             )}
           </section>
 

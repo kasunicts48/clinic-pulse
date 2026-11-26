@@ -5,9 +5,14 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type KeyboardEvent,
 } from 'react'
+import { SuggestChipField } from '../ui/SuggestChipField'
 import type { Patient } from '../../types/clinic'
+import {
+  ALLERGY_SUGGESTIONS,
+  CHRONIC_CONDITION_SUGGESTIONS,
+  uniqueClinicalTags,
+} from '../../utils/clinicalFactorSuggestions'
 
 export type RegisterPatientPayload = {
   fullName: string
@@ -40,8 +45,6 @@ const EMPTY_FORM = {
   gender: '' as '' | Patient['gender'],
   phone: '',
   address: '',
-  allergyInput: '',
-  chronicInput: '',
   allergies: [] as string[],
   chronicConditions: [] as string[],
 }
@@ -69,27 +72,6 @@ function ageFromDob(dob: string): number | null {
     age -= 1
   }
   return age >= 0 ? age : null
-}
-
-function parseTagList(raw: string): string[] {
-  return raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-}
-
-function uniqueTags(tags: string[]): string[] {
-  const seen = new Set<string>()
-  const result: string[] = []
-  for (const tag of tags) {
-    const key = tag.toLowerCase()
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    result.push(tag)
-  }
-  return result
 }
 
 export function RegisterPatientDrawer({
@@ -131,33 +113,6 @@ export function RegisterPatientDrawer({
 
   if (!open) {
     return null
-  }
-
-  const commitAllergyInput = () => {
-    const next = uniqueTags([...form.allergies, ...parseTagList(form.allergyInput)])
-    setForm((prev) => ({ ...prev, allergies: next, allergyInput: '' }))
-  }
-
-  const commitChronicInput = () => {
-    const next = uniqueTags([
-      ...form.chronicConditions,
-      ...parseTagList(form.chronicInput),
-    ])
-    setForm((prev) => ({ ...prev, chronicConditions: next, chronicInput: '' }))
-  }
-
-  const handleTagKeyDown = (
-    event: KeyboardEvent<HTMLInputElement>,
-    kind: 'allergy' | 'chronic',
-  ) => {
-    if (event.key === 'Enter' || event.key === ',') {
-      event.preventDefault()
-      if (kind === 'allergy') {
-        commitAllergyInput()
-      } else {
-        commitChronicInput()
-      }
-    }
   }
 
   const validate = (): RegisterPatientPayload | null => {
@@ -208,14 +163,8 @@ export function RegisterPatientDrawer({
       gender: form.gender,
       phone,
       address,
-      allergies: uniqueTags([
-        ...form.allergies,
-        ...parseTagList(form.allergyInput),
-      ]),
-      chronicConditions: uniqueTags([
-        ...form.chronicConditions,
-        ...parseTagList(form.chronicInput),
-      ]),
+      allergies: uniqueClinicalTags(form.allergies),
+      chronicConditions: uniqueClinicalTags(form.chronicConditions),
     }
   }
 
@@ -472,85 +421,31 @@ export function RegisterPatientDrawer({
               ) : null}
             </div>
 
-            <div>
-              <label
-                htmlFor="register-allergies"
-                className="mb-1 block text-sm font-medium text-ink-secondary"
-              >
-                Known allergies
-              </label>
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {form.allergies.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        allergies: prev.allergies.filter((item) => item !== tag),
-                      }))
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-red-300 bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-800"
-                  >
-                    {tag}
-                    <span aria-hidden="true">×</span>
-                    <span className="sr-only">Remove {tag}</span>
-                  </button>
-                ))}
-              </div>
-              <input
-                id="register-allergies"
-                value={form.allergyInput}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, allergyInput: event.target.value }))
-                }
-                onKeyDown={(event) => handleTagKeyDown(event, 'allergy')}
-                onBlur={commitAllergyInput}
-                placeholder="Penicillin, Sulfa… (Enter or comma)"
-                className={fieldClass(false)}
-              />
-            </div>
+            <SuggestChipField
+              id="register-allergies"
+              label="Known allergies"
+              values={form.allergies}
+              suggestions={ALLERGY_SUGGESTIONS}
+              tone="allergy"
+              placeholder="Search penicillin, sulfa, NSAID…"
+              inputClassName={fieldClass(false)}
+              onChange={(allergies) =>
+                setForm((prev) => ({ ...prev, allergies }))
+              }
+            />
 
-            <div>
-              <label
-                htmlFor="register-chronic"
-                className="mb-1 block text-sm font-medium text-ink-secondary"
-              >
-                Chronic conditions
-              </label>
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {form.chronicConditions.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        chronicConditions: prev.chronicConditions.filter(
-                          (item) => item !== tag,
-                        ),
-                      }))
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-orange-300 bg-orange-50 px-1.5 py-0.5 text-xs font-medium text-orange-900"
-                  >
-                    {tag}
-                    <span aria-hidden="true">×</span>
-                    <span className="sr-only">Remove {tag}</span>
-                  </button>
-                ))}
-              </div>
-              <input
-                id="register-chronic"
-                value={form.chronicInput}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, chronicInput: event.target.value }))
-                }
-                onKeyDown={(event) => handleTagKeyDown(event, 'chronic')}
-                onBlur={commitChronicInput}
-                placeholder="Hypertension, Asthma… (Enter or comma)"
-                className={fieldClass(false)}
-              />
-            </div>
+            <SuggestChipField
+              id="register-chronic"
+              label="Chronic conditions"
+              values={form.chronicConditions}
+              suggestions={CHRONIC_CONDITION_SUGGESTIONS}
+              tone="chronic"
+              placeholder="Search hypertension, asthma, diabetes…"
+              inputClassName={fieldClass(false)}
+              onChange={(chronicConditions) =>
+                setForm((prev) => ({ ...prev, chronicConditions }))
+              }
+            />
           </div>
 
           <div className="flex gap-2 border-t border-border px-4 py-3">

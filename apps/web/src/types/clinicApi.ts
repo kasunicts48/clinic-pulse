@@ -20,6 +20,18 @@ export type RegisterPatientInput = Omit<
   visitHistory?: Patient['visitHistory']
 }
 
+export type UpdatePatientInput = {
+  fullName?: string
+  nic?: string | null
+  dob?: string | null
+  age?: number
+  gender?: Patient['gender']
+  phone?: string
+  address?: string
+  allergies?: string[]
+  chronicConditions?: string[]
+}
+
 export type AddToQueueInput = {
   patientId: string
   visitType: VisitType

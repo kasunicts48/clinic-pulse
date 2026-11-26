@@ -1,4 +1,4 @@
-import { Activity, History, Pencil } from 'lucide-react'
+import { Activity, ChevronDown, History, Pencil } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { QueueEntry, QueueStatus, Vitals } from '../../types/clinic'
 import {
@@ -6,6 +6,10 @@ import {
   queueStatusShortLabel,
   visitTypeLabel,
 } from '../../utils/displayLabels'
+import {
+  isSettledQueueStatus,
+  sortQueueEntriesByPriority,
+} from '../../utils/queueOrder'
 
 export type QueueBoardFilter = 'ALL' | QueueStatus
 
@@ -129,6 +133,171 @@ function shortStatusActionLabel(status: QueueStatus): string {
   }
 }
 
+function QueueBoardRow({
+  entry,
+  entries,
+  subtle = false,
+  onEditVitals,
+  onStatusChange,
+  onViewHistory,
+  onOpenConsultation,
+  onOpenDispensing,
+}: {
+  entry: QueueEntry
+  entries: QueueEntry[]
+  subtle?: boolean
+  onEditVitals: (entry: QueueEntry) => void
+  onStatusChange: (entry: QueueEntry, status: QueueStatus) => void
+  onViewHistory: (entry: QueueEntry) => void
+  onOpenConsultation?: (entry: QueueEntry) => void
+  onOpenDispensing?: (entry: QueueEntry) => void
+}) {
+  const { patient, vitals } = entry
+  const transitions = nextStatusActions(entry.status)
+  const hasActiveConsultation = entries.some(
+    (row) => row.status === 'IN_CONSULTATION' && row.id !== entry.id,
+  )
+  const startConsultBlocked =
+    entry.status === 'WAITING' && hasActiveConsultation
+
+  return (
+    <li
+      className={`px-4 py-3 ${
+        subtle ? 'bg-surface-muted/40 opacity-80 dark:bg-surface-muted/20' : ''
+      }`}
+    >
+      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_17.5rem] lg:items-start lg:gap-4">
+        <div className="min-w-0 space-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="inline-flex shrink-0 rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white dark:text-slate-950">
+              {entry.tokenNumber}
+            </span>
+            <p className="min-w-0 truncate text-base font-semibold text-ink">
+              {patient.fullName}
+            </p>
+            <span className="shrink-0 text-sm text-muted">
+              {patient.age}y · {genderLabel(patient.gender)}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-lg border border-border bg-canvas px-2 py-1 text-sm font-medium text-muted">
+              {visitTypeLabel(entry.visitType)}
+            </span>
+            <span
+              className={`rounded-lg border px-2 py-1 text-sm font-medium ${statusBadgeClass(entry.status)}`}
+            >
+              {queueStatusLabel(entry.status)}
+            </span>
+          </div>
+
+          <p className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted">
+            <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">
+              {formatVitalsSummary(vitals)}
+            </span>
+          </p>
+
+          {patient.allergies.length > 0 ||
+          patient.chronicConditions.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {patient.allergies.map((allergy) => (
+                <span
+                  key={`${entry.id}-allergy-${allergy}`}
+                  className="inline-flex max-w-full break-words rounded-lg border border-red-400 bg-red-50 px-2 py-1 text-sm font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100"
+                >
+                  Allergy: {allergy}
+                </span>
+              ))}
+              {patient.chronicConditions.map((condition) => (
+                <span
+                  key={`${entry.id}-chronic-${condition}`}
+                  className="inline-flex max-w-full break-words rounded-lg border border-orange-400 bg-orange-50 px-2 py-1 text-sm font-medium text-orange-950 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
+                >
+                  {condition}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap content-start gap-2 lg:justify-end">
+          <button
+            type="button"
+            onClick={() => onEditVitals(entry)}
+            className="cp-btn"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Edit vitals
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewHistory(entry)}
+            className="cp-btn"
+          >
+            <History className="h-4 w-4" aria-hidden="true" />
+            History
+          </button>
+          {onOpenConsultation &&
+          (entry.status === 'WAITING' ||
+            entry.status === 'IN_CONSULTATION') ? (
+            <button
+              type="button"
+              disabled={startConsultBlocked}
+              title={
+                startConsultBlocked
+                  ? 'Finish or park the current consultation first.'
+                  : undefined
+              }
+              onClick={() => onOpenConsultation(entry)}
+              className="cp-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {entry.status === 'WAITING'
+                ? 'Start consult'
+                : 'Open consultation'}
+            </button>
+          ) : null}
+          {entry.status === 'WAITING' ||
+          entry.status === 'IN_CONSULTATION' ? (
+            <button
+              type="button"
+              onClick={() => onOpenDispensing?.(entry)}
+              className="cp-btn"
+            >
+              To dispensing
+            </button>
+          ) : null}
+          {entry.status === 'READY_FOR_DISPENSING' ? (
+            <button
+              type="button"
+              onClick={() => onOpenDispensing?.(entry)}
+              className="cp-btn-primary"
+            >
+              Open dispensing
+            </button>
+          ) : null}
+          {transitions.map((status) => (
+            <button
+              key={`${entry.id}-${status}`}
+              type="button"
+              onClick={() => onStatusChange(entry, status)}
+              className={
+                status === 'CANCELLED'
+                  ? 'cp-btn-danger'
+                  : status === 'COMPLETED'
+                    ? 'cp-btn-primary !border-emerald-700 !bg-emerald-700 hover:!bg-emerald-800'
+                    : 'cp-btn'
+              }
+            >
+              {shortStatusActionLabel(status)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </li>
+  )
+}
+
 export function LiveQueueBoard({
   entries,
   isLoading = false,
@@ -139,28 +308,58 @@ export function LiveQueueBoard({
   onOpenDispensing,
 }: LiveQueueBoardProps) {
   const [filter, setFilter] = useState<QueueBoardFilter>('ALL')
+  const [settledOpen, setSettledOpen] = useState(false)
+
+  const orderedEntries = useMemo(
+    () => sortQueueEntriesByPriority(entries),
+    [entries],
+  )
 
   const counts = useMemo(() => {
     const next: Record<QueueBoardFilter, number> = {
-      ALL: entries.length,
+      ALL: orderedEntries.length,
       WAITING: 0,
       IN_CONSULTATION: 0,
       READY_FOR_DISPENSING: 0,
       COMPLETED: 0,
       CANCELLED: 0,
     }
-    for (const entry of entries) {
+    for (const entry of orderedEntries) {
       next[entry.status] += 1
     }
     return next
-  }, [entries])
+  }, [orderedEntries])
 
-  const visibleEntries = useMemo(() => {
+  const { activeEntries, settledEntries, filteredEntries } = useMemo(() => {
     if (filter === 'ALL') {
-      return entries
+      const active = orderedEntries.filter(
+        (entry) => !isSettledQueueStatus(entry.status),
+      )
+      const settled = orderedEntries.filter((entry) =>
+        isSettledQueueStatus(entry.status),
+      )
+      return {
+        activeEntries: active,
+        settledEntries: settled,
+        filteredEntries: orderedEntries,
+      }
     }
-    return entries.filter((entry) => entry.status === filter)
-  }, [entries, filter])
+    const filtered = orderedEntries.filter((entry) => entry.status === filter)
+    return {
+      activeEntries: filtered,
+      settledEntries: [] as QueueEntry[],
+      filteredEntries: filtered,
+    }
+  }, [filter, orderedEntries])
+
+  const rowProps = {
+    entries: orderedEntries,
+    onEditVitals,
+    onStatusChange,
+    onViewHistory,
+    onOpenConsultation,
+    onOpenDispensing,
+  }
 
   return (
     <section className="cp-card" aria-label="Live queue board">
@@ -209,157 +408,71 @@ export function LiveQueueBoard({
         </p>
       ) : null}
 
-      {!isLoading && visibleEntries.length === 0 ? (
+      {!isLoading && filteredEntries.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-muted">
           No patients in this filter.
         </p>
       ) : null}
 
-      <ul className="divide-y divide-border">
-        {visibleEntries.map((entry) => {
-          const { patient, vitals } = entry
-          const transitions = nextStatusActions(entry.status)
-          const hasActiveConsultation = entries.some(
-            (row) =>
-              row.status === 'IN_CONSULTATION' && row.id !== entry.id,
-          )
-          const startConsultBlocked =
-            entry.status === 'WAITING' && hasActiveConsultation
+      {filter === 'ALL' ? (
+        <>
+          {activeEntries.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {activeEntries.map((entry) => (
+                <QueueBoardRow key={entry.id} entry={entry} {...rowProps} />
+              ))}
+            </ul>
+          ) : !isLoading && settledEntries.length > 0 ? (
+            <p className="px-4 py-4 text-sm text-muted">
+              No active patients — completed and cancelled visits are below.
+            </p>
+          ) : null}
 
-          return (
-            <li key={entry.id} className="px-4 py-3">
-              <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_17.5rem] lg:items-start lg:gap-4">
-                <div className="min-w-0 space-y-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="inline-flex shrink-0 rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white dark:text-slate-950">
-                      {entry.tokenNumber}
-                    </span>
-                    <p className="min-w-0 truncate text-base font-semibold text-ink">
-                      {patient.fullName}
-                    </p>
-                    <span className="shrink-0 text-sm text-muted">
-                      {patient.age}y · {genderLabel(patient.gender)}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-lg border border-border bg-canvas px-2 py-1 text-sm font-medium text-muted">
-                      {visitTypeLabel(entry.visitType)}
-                    </span>
-                    <span
-                      className={`rounded-lg border px-2 py-1 text-sm font-medium ${statusBadgeClass(entry.status)}`}
-                    >
-                      {queueStatusLabel(entry.status)}
-                    </span>
-                  </div>
-
-                  <p className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted">
-                    <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 break-words">
-                      {formatVitalsSummary(vitals)}
-                    </span>
-                  </p>
-
-                  {patient.allergies.length > 0 ||
-                  patient.chronicConditions.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {patient.allergies.map((allergy) => (
-                        <span
-                          key={`${entry.id}-allergy-${allergy}`}
-                          className="inline-flex max-w-full break-words rounded-lg border border-red-400 bg-red-50 px-2 py-1 text-sm font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100"
-                        >
-                          Allergy: {allergy}
-                        </span>
-                      ))}
-                      {patient.chronicConditions.map((condition) => (
-                        <span
-                          key={`${entry.id}-chronic-${condition}`}
-                          className="inline-flex max-w-full break-words rounded-lg border border-orange-400 bg-orange-50 px-2 py-1 text-sm font-medium text-orange-950 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
-                        >
-                          {condition}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="flex flex-wrap content-start gap-2 lg:justify-end">
-                  <button
-                    type="button"
-                    onClick={() => onEditVitals(entry)}
-                    className="cp-btn"
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                    Edit vitals
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onViewHistory(entry)}
-                    className="cp-btn"
-                  >
-                    <History className="h-4 w-4" aria-hidden="true" />
-                    History
-                  </button>
-                  {onOpenConsultation &&
-                  (entry.status === 'WAITING' ||
-                    entry.status === 'IN_CONSULTATION') ? (
-                    <button
-                      type="button"
-                      disabled={startConsultBlocked}
-                      title={
-                        startConsultBlocked
-                          ? 'Finish or park the current consultation first.'
-                          : undefined
-                      }
-                      onClick={() => onOpenConsultation(entry)}
-                      className="cp-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {entry.status === 'WAITING'
-                        ? 'Start consult'
-                        : 'Open consultation'}
-                    </button>
-                  ) : null}
-                  {entry.status === 'WAITING' ||
-                  entry.status === 'IN_CONSULTATION' ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenDispensing?.(entry)}
-                      className="cp-btn"
-                    >
-                      To dispensing
-                    </button>
-                  ) : null}
-                  {entry.status === 'READY_FOR_DISPENSING' ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenDispensing?.(entry)}
-                      className="cp-btn-primary"
-                    >
-                      Open dispensing
-                    </button>
-                  ) : null}
-                  {transitions.map((status) => (
-                    <button
-                      key={`${entry.id}-${status}`}
-                      type="button"
-                      onClick={() => onStatusChange(entry, status)}
-                      className={
-                        status === 'CANCELLED'
-                          ? 'cp-btn-danger'
-                          : status === 'COMPLETED'
-                            ? 'cp-btn-primary !border-emerald-700 !bg-emerald-700 hover:!bg-emerald-800'
-                            : 'cp-btn'
-                      }
-                    >
-                      {shortStatusActionLabel(status)}
-                    </button>
+          {settledEntries.length > 0 ? (
+            <div className="border-t border-border">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm font-medium text-muted transition hover:bg-surface-muted/60 hover:text-ink"
+                aria-expanded={settledOpen}
+                onClick={() => setSettledOpen((prev) => !prev)}
+              >
+                <span>
+                  Completed & cancelled today ({settledEntries.length})
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 transition ${
+                    settledOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+              {settledOpen ? (
+                <ul className="divide-y divide-border border-t border-border">
+                  {settledEntries.map((entry) => (
+                    <QueueBoardRow
+                      key={entry.id}
+                      entry={entry}
+                      subtle
+                      {...rowProps}
+                    />
                   ))}
-                </div>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <ul className="divide-y divide-border">
+          {filteredEntries.map((entry) => (
+            <QueueBoardRow
+              key={entry.id}
+              entry={entry}
+              subtle={isSettledQueueStatus(entry.status)}
+              {...rowProps}
+            />
+          ))}
+        </ul>
+      )}
     </section>
   )
 }

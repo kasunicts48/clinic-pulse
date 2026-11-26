@@ -20,6 +20,11 @@ export interface SuggestComboboxProps {
   options: SuggestOption[]
   onChange: (value: string) => void
   onSelectOption?: (option: SuggestOption) => void
+  /**
+   * Called when the user commits free text with Enter/comma and no list
+   * option was chosen (custom chip / tag entry).
+   */
+  onCommitCustom?: (raw: string) => void
   placeholder?: string
   disabled?: boolean
   className?: string
@@ -83,6 +88,7 @@ export function SuggestCombobox({
   options,
   onChange,
   onSelectOption,
+  onCommitCustom,
   placeholder,
   disabled = false,
   className = '',
@@ -111,6 +117,18 @@ export function SuggestCombobox({
     inputRef.current?.focus()
   }
 
+  const commitCustom = () => {
+    if (!onCommitCustom) {
+      return
+    }
+    const raw = value.trim()
+    if (!raw) {
+      return
+    }
+    onCommitCustom(raw)
+    setOpen(false)
+  }
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
@@ -125,13 +143,22 @@ export function SuggestCombobox({
       setActiveIndex((prev) => Math.max(prev - 1, 0))
       return
     }
-    if (event.key === 'Enter' && open && suggestions.length > 0) {
+    if (event.key === 'Enter') {
       event.preventDefault()
-      const chosen =
-        suggestions[Math.max(0, Math.min(activeIndex, suggestions.length - 1))]
-      if (chosen) {
-        pick(chosen)
+      if (open && suggestions.length > 0) {
+        const chosen =
+          suggestions[Math.max(0, Math.min(activeIndex, suggestions.length - 1))]
+        if (chosen) {
+          pick(chosen)
+        }
+        return
       }
+      commitCustom()
+      return
+    }
+    if (event.key === ',' && onCommitCustom) {
+      event.preventDefault()
+      commitCustom()
       return
     }
     if (event.key === 'Escape') {
@@ -159,6 +186,7 @@ export function SuggestCombobox({
             setOpen(true)
           }}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onBlur={() => {
             window.setTimeout(() => setOpen(false), 120)
           }}
