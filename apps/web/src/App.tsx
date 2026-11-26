@@ -5,6 +5,11 @@ import { SubscriptionStatusBanner } from './components/subscription/Subscription
 import { ThemeToggle } from './components/layout/ThemeToggle'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { ConfirmProvider } from './hooks/useConfirm'
+import {
+  isAssistantEffectiveRole,
+  RolePreviewProvider,
+  useRolePreview,
+} from './hooks/useRolePreview'
 import { useCurrentSubscription } from './hooks/useSubscription'
 import { ClinicSummaryPage } from './pages/ClinicSummaryPage'
 import { ConsultationPage } from './pages/ConsultationPage'
@@ -72,6 +77,7 @@ const VIEW_META: Record<
 
 function AuthenticatedWorkspace() {
   const { session, logout } = useAuth()
+  const { effectiveRole } = useRolePreview()
   const [view, setView] = useState<AppNavId>('queue')
   const [consultationEntryId, setConsultationEntryId] = useState<string | null>(
     null,
@@ -82,6 +88,7 @@ function AuthenticatedWorkspace() {
 
   const role: UserRole = session!.user.role
   const isSuperAdmin = role === 'SUPER_ADMIN'
+  const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
   const tenantId = getActiveTenantId()
   const subscriptionQuery = useCurrentSubscription(tenantId)
 
@@ -107,6 +114,12 @@ function AuthenticatedWorkspace() {
     }
     void queryClient.invalidateQueries()
   }, [session])
+
+  useEffect(() => {
+    if (canSeeConsultation) return
+    setView((current) => (current === 'consultation' ? 'queue' : current))
+    setConsultationEntryId(null)
+  }, [canSeeConsultation])
 
   const waitingCount = useMemo(() => {
     const entries = queueQuery.data ?? []
@@ -160,7 +173,7 @@ function AuthenticatedWorkspace() {
           }}
         />
       ) : null}
-      {!isSuperAdmin && view === 'consultation' ? (
+      {!isSuperAdmin && canSeeConsultation && view === 'consultation' ? (
         <ConsultationPage
           preferredQueueEntryId={consultationEntryId}
           onBackToQueue={() => {
@@ -213,9 +226,11 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ConfirmProvider>
-          <AuthGate />
-        </ConfirmProvider>
+        <RolePreviewProvider>
+          <ConfirmProvider>
+            <AuthGate />
+          </ConfirmProvider>
+        </RolePreviewProvider>
       </AuthProvider>
     </QueryClientProvider>
   )

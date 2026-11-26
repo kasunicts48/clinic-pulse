@@ -8,6 +8,10 @@ import {
   Stethoscope,
   Wallet,
 } from 'lucide-react'
+import {
+  isAssistantEffectiveRole,
+  useRolePreview,
+} from '../../hooks/useRolePreview'
 import type { UserRole } from '../../types/clinic'
 import { userRoleLabel } from '../../utils/displayLabels'
 import { BrandMark } from './BrandMark'
@@ -139,11 +143,22 @@ export function AppSidebar({
   clinicName,
   badges,
 }: AppSidebarProps) {
+  const { effectiveRole } = useRolePreview()
   const isSuperAdmin = role === 'SUPER_ADMIN'
+  // Consultation is doctor-level UI (assistants / assistant preview cannot open it).
+  const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
 
   const clinicalItems: AppNavItem[] = [
     { id: 'queue', label: 'Queue & Patients', hint: 'Reception board' },
-    { id: 'consultation', label: 'Consultation', hint: 'Chart & prescribe' },
+    ...(canSeeConsultation
+      ? ([
+          {
+            id: 'consultation',
+            label: 'Consultation',
+            hint: 'Chart & prescribe',
+          },
+        ] as const)
+      : []),
     { id: 'dispensing', label: 'Dispensing', hint: 'Fill & bill' },
   ]
 

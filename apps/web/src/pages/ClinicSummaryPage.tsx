@@ -2,8 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { KpiCard } from '../components/layout/KpiCard'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
-import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../hooks/useConfirm'
+import {
+  isAssistantEffectiveRole,
+  isDoctorLevelEffectiveRole,
+  useRolePreview,
+} from '../hooks/useRolePreview'
 import { getActiveTenantId } from '../services/authService'
 import {
   downloadTenantExport,
@@ -17,7 +21,6 @@ import {
 import type {
   ClinicSummaryPeriod,
   TenantExportFormat,
-  UserRole,
 } from '../types/clinic'
 import {
   auditActionLabel,
@@ -26,8 +29,6 @@ import {
 } from '../utils/displayLabels'
 import { formatLkr } from '../utils/inventoryStock'
 import { toUserFacingMessage } from '../utils/userFacingError'
-
-type SummaryRole = Extract<UserRole, 'CLINIC_DOCTOR' | 'CLINIC_ASSISTANT'>
 
 const PERIODS: { id: ClinicSummaryPeriod; label: string }[] = [
   { id: 'DAILY', label: 'Daily' },
@@ -57,20 +58,18 @@ function MaskedRevenue({
 
 export function ClinicSummaryPage() {
   const confirm = useConfirm()
-  const { session } = useAuth()
+  const { sessionRole, effectiveRole } = useRolePreview()
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
-  const sessionRole = session?.user.role
+  // Staff settings mutations still require a real doctor/super-admin JWT.
   const canManageStaffSettings =
     sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
+  const showDoctorUi = isDoctorLevelEffectiveRole(effectiveRole)
   const [period, setPeriod] = useState<ClinicSummaryPeriod>('DAILY')
-  const [activeRole, setActiveRole] = useState<SummaryRole>(() =>
-    sessionRole === 'CLINIC_ASSISTANT' ? 'CLINIC_ASSISTANT' : 'CLINIC_DOCTOR',
-  )
   const [exportMessage, setExportMessage] = useState('')
   const [exportTone, setExportTone] = useState<StatusTone>('neutral')
   const showRestrictAssistantRevenueToggle =
-    canManageStaffSettings && activeRole === 'CLINIC_DOCTOR'
+    canManageStaffSettings && showDoctorUi
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -90,7 +89,7 @@ export function ClinicSummaryPage() {
   const auditQuery = useQuery({
     queryKey: ['audit-logs', TENANT_ID],
     queryFn: () => listAuditLogs(TENANT_ID, 12),
-    enabled: activeRole === 'CLINIC_DOCTOR',
+    enabled: showDoctorUi,
   })
 
   const settingsMutation = useMutation({
@@ -143,8 +142,9 @@ export function ClinicSummaryPage() {
 
   const hideRevenue = useMemo(
     () =>
-      activeRole === 'CLINIC_ASSISTANT' && restrictAssistantRevenue === true,
-    [activeRole, restrictAssistantRevenue],
+      isAssistantEffectiveRole(effectiveRole) &&
+      restrictAssistantRevenue === true,
+    [effectiveRole, restrictAssistantRevenue],
   )
 
   return (
@@ -173,34 +173,6 @@ export function ClinicSummaryPage() {
               Restrict assistant revenue
             </label>
           ) : null}
-          <div
-            className="inline-flex rounded-2xl border border-border bg-surface-muted/60 p-1"
-            role="group"
-            aria-label="Active role"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveRole('CLINIC_DOCTOR')}
-              className={`cursor-pointer rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
-                activeRole === 'CLINIC_DOCTOR'
-                  ? 'bg-accent text-white dark:text-slate-950'
-                  : 'text-muted hover:bg-surface hover:text-ink'
-              }`}
-            >
-              Doctor
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveRole('CLINIC_ASSISTANT')}
-              className={`cursor-pointer rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
-                activeRole === 'CLINIC_ASSISTANT'
-                  ? 'bg-amber-600 text-white'
-                  : 'text-muted hover:bg-surface hover:text-ink'
-              }`}
-            >
-              Assistant
-            </button>
-          </div>
         </div>
       </div>
 
@@ -357,7 +329,7 @@ export function ClinicSummaryPage() {
         </>
       ) : null}
 
-      {activeRole === 'CLINIC_DOCTOR' ? (
+      {showDoctorUi ? (
         <section className="cp-card cp-card-pad">
           <h2 className="cp-section-title">PDPA data ownership export</h2>
           <p className="cp-section-sub mt-1.5">

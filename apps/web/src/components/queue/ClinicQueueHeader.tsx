@@ -1,11 +1,6 @@
-import { Building2, ShieldAlert, Stethoscope, UserRound } from 'lucide-react'
-import type { QueueStatus, UserRole } from '../../types/clinic'
+import { Building2 } from 'lucide-react'
+import type { QueueStatus } from '../../types/clinic'
 import { queueStatusShortLabel } from '../../utils/displayLabels'
-
-export type ClinicRoleOption = Extract<
-  UserRole,
-  'CLINIC_DOCTOR' | 'CLINIC_ASSISTANT'
->
 
 export type QueueStatusCounts = Record<QueueStatus, number>
 
@@ -13,9 +8,7 @@ export interface ClinicQueueHeaderProps {
   clinicName: string
   slmcNumber: string
   tenantId: string
-  role: ClinicRoleOption
   queueCounts: QueueStatusCounts
-  onRoleChange: (role: ClinicRoleOption) => void
 }
 
 const STATUS_ORDER: QueueStatus[] = [
@@ -45,20 +38,10 @@ export function ClinicQueueHeader({
   clinicName,
   slmcNumber,
   tenantId,
-  role,
   queueCounts,
-  onRoleChange,
 }: ClinicQueueHeaderProps) {
-  const isAssistant = role === 'CLINIC_ASSISTANT'
-
   return (
-    <header
-      className={`cp-card cp-card-pad ${
-        isAssistant
-          ? 'border-amber-300 bg-amber-50/80 dark:border-amber-800 dark:bg-amber-950/30'
-          : ''
-      }`}
-    >
+    <header className="cp-card cp-card-pad">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -69,74 +52,30 @@ export function ClinicQueueHeader({
             <h1 className="truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
               {clinicName}
             </h1>
-            <span className="cp-badge font-mono">
-              {tenantId}
-            </span>
+            <span className="cp-badge font-mono">{tenantId}</span>
           </div>
 
           <p className="text-sm text-muted">
             SLMC: <span className="font-medium text-ink">{slmcNumber}</span>
           </p>
-
-          {isAssistant ? (
-            <p
-              className="inline-flex items-center gap-1.5 rounded border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-sm font-medium text-amber-950"
-              role="status"
-            >
-              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-              Assistant mode — revenue totals restricted
-            </p>
-          ) : null}
         </div>
 
-        <div className="flex flex-col gap-3 sm:items-end">
-          <div
-            className="inline-flex rounded-2xl border border-border bg-surface-muted/60 p-1"
-            role="group"
-            aria-label="Clinic role"
-          >
-            <button
-              type="button"
-              onClick={() => onRoleChange('CLINIC_DOCTOR')}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
-                role === 'CLINIC_DOCTOR'
-                  ? 'bg-accent text-white dark:text-slate-950'
-                  : 'text-muted hover:bg-surface hover:text-ink'
-              }`}
-              aria-pressed={role === 'CLINIC_DOCTOR'}
+        <ul
+          className="flex flex-wrap gap-2 sm:justify-end"
+          aria-label="Queue status counts"
+        >
+          {STATUS_ORDER.map((status) => (
+            <li
+              key={status}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium ${statusBadgeClass(status)}`}
             >
-              <Stethoscope className="h-4 w-4" aria-hidden="true" />
-              Doctor
-            </button>
-            <button
-              type="button"
-              onClick={() => onRoleChange('CLINIC_ASSISTANT')}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
-                role === 'CLINIC_ASSISTANT'
-                  ? 'bg-amber-600 text-white'
-                  : 'text-muted hover:bg-surface hover:text-ink'
-              }`}
-              aria-pressed={role === 'CLINIC_ASSISTANT'}
-            >
-              <UserRound className="h-4 w-4" aria-hidden="true" />
-              Assistant
-            </button>
-          </div>
-
-          <ul className="flex flex-wrap gap-2 sm:justify-end" aria-label="Queue status counts">
-            {STATUS_ORDER.map((status) => (
-              <li
-                key={status}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm font-medium ${statusBadgeClass(status)}`}
-              >
-                <span>{queueStatusShortLabel(status)}</span>
-                <span className="tabular-nums font-semibold">
-                  {queueCounts[status]}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+              <span>{queueStatusShortLabel(status)}</span>
+              <span className="tabular-nums font-semibold">
+                {queueCounts[status]}
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
     </header>
   )

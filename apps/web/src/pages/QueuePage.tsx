@@ -6,7 +6,6 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import {
   ClinicQueueHeader,
-  type ClinicRoleOption,
   type QueueStatusCounts,
 } from '../components/queue/ClinicQueueHeader'
 import {
@@ -33,6 +32,10 @@ import {
 import { getActiveTenantId } from '../services/authService'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
+import {
+  isAssistantEffectiveRole,
+  useRolePreview,
+} from '../hooks/useRolePreview'
 import type { Patient, QueueEntry, QueueStatus, Vitals } from '../types/clinic'
 import {
   queueStatusLabel,
@@ -66,13 +69,14 @@ export function QueuePage({
   onOpenDispensing,
 }: QueuePageProps) {
   const confirm = useConfirm()
+  const { effectiveRole } = useRolePreview()
+  const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
   const clinicQueryKey = ['clinic', TENANT_ID] as const
   const queueQueryKey = ['queue', TENANT_ID, 'today'] as const
   const patientsSearchKey = (query: string) =>
     ['patients', TENANT_ID, 'search', query] as const
-  const [role, setRole] = useState<ClinicRoleOption>('CLINIC_DOCTOR')
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
@@ -266,33 +270,35 @@ export function QueuePage({
         clinicName={clinicQuery.data?.name ?? 'Loading clinic…'}
         slmcNumber={clinicQuery.data?.slmcNumber ?? '—'}
         tenantId={TENANT_ID}
-        role={role}
         queueCounts={queueCounts}
-        onRoleChange={setRole}
       />
 
       <StatusBanner message={statusMessage} tone={statusTone} />
 
       <div className="flex flex-wrap items-center justify-end gap-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            const active =
-              queueEntries.find((entry) => entry.status === 'IN_CONSULTATION') ??
-              queueEntries.find((entry) => entry.status === 'WAITING')
-            if (active) {
-              openConsultationForEntry(active)
-            } else {
-              setStatus(
-                'No waiting or in-consultation patient available.',
-                'neutral',
-              )
-            }
-          }}
-          className="cp-btn"
-        >
-          Open consultation
-        </button>
+        {canSeeConsultation ? (
+          <button
+            type="button"
+            onClick={() => {
+              const active =
+                queueEntries.find(
+                  (entry) => entry.status === 'IN_CONSULTATION',
+                ) ??
+                queueEntries.find((entry) => entry.status === 'WAITING')
+              if (active) {
+                openConsultationForEntry(active)
+              } else {
+                setStatus(
+                  'No waiting or in-consultation patient available.',
+                  'neutral',
+                )
+              }
+            }}
+            className="cp-btn"
+          >
+            Open consultation
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => setIsRegisterOpen(true)}
@@ -337,7 +343,9 @@ export function QueuePage({
                 })
               })()
             }}
-            onOpenConsultation={openConsultationForEntry}
+            onOpenConsultation={
+              canSeeConsultation ? openConsultationForEntry : undefined
+            }
             onOpenDispensing={openDispensingForEntry}
             onViewHistory={(entry) => {
               setHistoryPatient(entry.patient)

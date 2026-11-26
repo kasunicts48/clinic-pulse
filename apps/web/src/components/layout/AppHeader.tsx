@@ -3,11 +3,13 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useConfirm } from '../../hooks/useConfirm'
 import type { UserRole } from '../../types/clinic'
 import { userRoleLabel } from '../../utils/displayLabels'
+import { RolePreviewSwitcher } from './RolePreviewSwitcher'
 import { ThemeToggle } from './ThemeToggle'
 
 export interface AppHeaderProps {
   title: string
   subtitle?: string
+  /** Real JWT session role (shown on account badge; never the preview). */
   role: UserRole
   userName: string
   actions?: ReactNode
@@ -64,6 +66,7 @@ export function AppHeader({
 
         <div className="flex flex-wrap items-center gap-2">
           {actions}
+          <RolePreviewSwitcher />
           <time
             dateTime={now.toISOString()}
             title="Current local date and time (display only)"
@@ -73,7 +76,7 @@ export function AppHeader({
           </time>
           <span
             className="cp-badge max-w-[14rem] truncate"
-            title={`${userName} · ${userRoleLabel(role)}`}
+            title={`${userName} · ${userRoleLabel(role)} (signed-in role)`}
           >
             {userName.split(' ')[0]} · {userRoleLabel(role)}
           </span>

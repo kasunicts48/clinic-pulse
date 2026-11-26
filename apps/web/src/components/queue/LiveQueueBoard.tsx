@@ -300,8 +300,9 @@ export function LiveQueueBoard({
                     <History className="h-4 w-4" aria-hidden="true" />
                     History
                   </button>
-                  {entry.status === 'WAITING' ||
-                  entry.status === 'IN_CONSULTATION' ? (
+                  {onOpenConsultation &&
+                  (entry.status === 'WAITING' ||
+                    entry.status === 'IN_CONSULTATION') ? (
                     <button
                       type="button"
                       disabled={startConsultBlocked}
@@ -310,7 +311,7 @@ export function LiveQueueBoard({
                           ? 'Finish or park the current consultation first.'
                           : undefined
                       }
-                      onClick={() => onOpenConsultation?.(entry)}
+                      onClick={() => onOpenConsultation(entry)}
                       className="cp-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {entry.status === 'WAITING'
