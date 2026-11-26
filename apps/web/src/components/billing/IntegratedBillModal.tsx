@@ -10,6 +10,7 @@ import type {
   TenantClinic,
 } from '../../types/clinic'
 import { StatusBanner } from '../ui/StatusBanner'
+import { formatDiagnoses } from '../../utils/diagnoses'
 import {
   paymentModeLabel,
   paymentStatusLabel,
@@ -271,7 +272,11 @@ export function IntegratedBillModal({
           <div className="rounded-md border border-border bg-canvas px-3 py-2 text-sm text-ink-secondary">
             <p className="font-medium text-ink">{patient.fullName}</p>
             <p className="text-sm text-muted">
-              {patient.clinicPatientCode} · {consultation.diagnosis || 'No diagnosis'}
+              {patient.clinicPatientCode} ·{' '}
+              {formatDiagnoses(
+                consultation.diagnosis,
+                consultation.additionalDiagnoses,
+              ) || 'No diagnosis'}
             </p>
           </div>
 

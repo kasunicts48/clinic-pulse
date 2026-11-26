@@ -49,6 +49,7 @@ export type SaveConsultationInput = {
   chiefComplaint: string
   examinationNotes: string
   diagnosis: string
+  additionalDiagnoses?: string[]
   vitals: Vitals
   items: PrescriptionItem[]
   advice?: string

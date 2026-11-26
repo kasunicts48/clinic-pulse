@@ -42,6 +42,7 @@ export function mapVisitRecord(visit: VisitRecord) {
     visitDate: toDateOnly(visit.visitDate) ?? '',
     chiefComplaint: visit.chiefComplaint,
     diagnosis: visit.diagnosis,
+    additionalDiagnoses: visit.additionalDiagnoses ?? [],
     clinicalNotes: visit.clinicalNotes,
     vitals: parseVitals(visit.vitals),
     prescriptionsSummary: visit.prescriptionsSummary,

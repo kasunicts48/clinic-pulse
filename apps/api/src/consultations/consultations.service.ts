@@ -6,6 +6,10 @@ import {
 import { AuditAction, Prisma, QueueStatus } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { AuditActor } from '../common/types/audit-actor';
+import {
+  FOLLOW_UP_DATE_MUST_BE_FUTURE,
+  tomorrowLocalDateOnly,
+} from '../common/utils/date-only';
 import { PrismaService } from '../prisma/prisma.service';
 import { PrescriptionItemDto } from '../prescriptions/dto/prescription-item.dto';
 import { mapConsultation } from './consultations.mapper';
@@ -81,11 +85,20 @@ export class ConsultationsService {
       throw new NotFoundException(`Patient '${dto.patientId}' was not found`);
     }
 
+    if (dto.followUpDate && dto.followUpDate < tomorrowLocalDateOnly()) {
+      throw new BadRequestException(FOLLOW_UP_DATE_MUST_BE_FUTURE);
+    }
+
     const vitalsJson = this.toJsonVitals(dto.vitals);
     const followUpDate = dto.followUpDate
       ? new Date(`${dto.followUpDate}T00:00:00.000Z`)
       : null;
     const now = new Date();
+    const primaryDiagnosis = dto.diagnosis.trim();
+    const additionalDiagnoses = this.normalizeAdditionalDiagnoses(
+      dto.additionalDiagnoses,
+      primaryDiagnosis,
+    );
     const summary = dto.items.map((item) =>
       [item.medicineName, item.strength, item.frequency, item.dispenseSource]
         .filter(Boolean)
@@ -107,7 +120,8 @@ export class ConsultationsService {
               slmcNumber: dto.slmcNumber.trim(),
               chiefComplaint: dto.chiefComplaint.trim(),
               examinationNotes: dto.examinationNotes.trim(),
-              diagnosis: dto.diagnosis.trim(),
+              diagnosis: primaryDiagnosis,
+              additionalDiagnoses,
               vitals: vitalsJson,
               advice: dto.advice?.trim() || null,
               followUpDate,
@@ -124,7 +138,8 @@ export class ConsultationsService {
               slmcNumber: dto.slmcNumber.trim(),
               chiefComplaint: dto.chiefComplaint.trim(),
               examinationNotes: dto.examinationNotes.trim(),
-              diagnosis: dto.diagnosis.trim(),
+              diagnosis: primaryDiagnosis,
+              additionalDiagnoses,
               vitals: vitalsJson,
               advice: dto.advice?.trim() || null,
               followUpDate,
@@ -161,7 +176,8 @@ export class ConsultationsService {
             consultationId: consultationRecord.id,
             visitDate: now,
             chiefComplaint: dto.chiefComplaint.trim(),
-            diagnosis: dto.diagnosis.trim(),
+            diagnosis: primaryDiagnosis,
+            additionalDiagnoses,
             clinicalNotes: dto.examinationNotes.trim(),
             vitals: vitalsJson,
             prescriptionsSummary: summary,
@@ -176,7 +192,8 @@ export class ConsultationsService {
             consultationId: consultationRecord.id,
             visitDate: now,
             chiefComplaint: dto.chiefComplaint.trim(),
-            diagnosis: dto.diagnosis.trim(),
+            diagnosis: primaryDiagnosis,
+            additionalDiagnoses,
             clinicalNotes: dto.examinationNotes.trim(),
             vitals: vitalsJson,
             prescriptionsSummary: summary,
@@ -240,6 +257,34 @@ export class ConsultationsService {
       instructions: item.instructions?.trim() || null,
       sortOrder,
     };
+  }
+
+  private normalizeAdditionalDiagnoses(
+    values: string[] | undefined,
+    primaryDiagnosis: string,
+  ): string[] {
+    if (!values?.length) {
+      return [];
+    }
+    const primaryKey = primaryDiagnosis.toLowerCase();
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const raw of values) {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        continue;
+      }
+      const key = trimmed.toLowerCase();
+      if (key === primaryKey || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      result.push(trimmed);
+      if (result.length >= 12) {
+        break;
+      }
+    }
+    return result;
   }
 
   private toJsonVitals(vitals: SaveConsultationDto['vitals']): Prisma.InputJsonObject {

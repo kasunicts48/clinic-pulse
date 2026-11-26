@@ -13,6 +13,7 @@ import {
   AddToQueueModal,
   type AddToQueuePayload,
 } from '../components/queue/AddToQueueModal'
+import { EditVitalsModal } from '../components/queue/EditVitalsModal'
 import { LiveQueueBoard } from '../components/queue/LiveQueueBoard'
 import { PatientHistoryDrawer } from '../components/queue/PatientHistoryDrawer'
 import { PatientSearchPanel } from '../components/queue/PatientSearchPanel'
@@ -78,6 +79,7 @@ export function QueuePage({
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
   const [queuePatient, setQueuePatient] = useState<Patient | null>(null)
   const [historyPatient, setHistoryPatient] = useState<Patient | null>(null)
+  const [vitalsEntry, setVitalsEntry] = useState<QueueEntry | null>(null)
   const [statusMessage, setStatusMessage] = useState(
     'Reception queue — search, register, intake, board, and history.',
   )
@@ -192,6 +194,7 @@ export function QueuePage({
     }) => updateQueueVitals(TENANT_ID, queueEntryId, vitals),
     onSuccess: async (entry) => {
       await invalidateQueue()
+      setVitalsEntry(null)
       setStatus(`Updated vitals for ${entry.tokenNumber}.`, 'success')
     },
     onError: (error: unknown) => {
@@ -211,6 +214,17 @@ export function QueuePage({
       return
     }
     if (entry.status === 'WAITING') {
+      const otherActive = (queueQuery.data ?? []).find(
+        (row) =>
+          row.status === 'IN_CONSULTATION' && row.id !== entry.id,
+      )
+      if (otherActive) {
+        setStatus(
+          'Finish or park the current consultation first.',
+          'error',
+        )
+        return
+      }
       statusMutation.mutate(
         {
           queueEntryId: entry.id,
@@ -310,18 +324,7 @@ export function QueuePage({
             entries={queueEntries}
             isLoading={queueQuery.isLoading || queueQuery.isFetching}
             onEditVitals={(entry) => {
-              const nextBp = window.prompt(
-                `Blood pressure for ${entry.tokenNumber} (e.g. 120/80)`,
-                entry.vitals.bp,
-              )
-              if (nextBp === null) {
-                return
-              }
-              vitalsMutation.mutate({
-                queueEntryId: entry.id,
-                tokenNumber: entry.tokenNumber,
-                vitals: { ...entry.vitals, bp: nextBp.trim() },
-              })
+              setVitalsEntry(entry)
             }}
             onStatusChange={(entry, status) => {
               void (async () => {
@@ -389,6 +392,22 @@ export function QueuePage({
         open={historyPatient !== null}
         patient={historyPatient}
         onClose={() => setHistoryPatient(null)}
+      />
+      <EditVitalsModal
+        open={vitalsEntry !== null}
+        entry={vitalsEntry}
+        isSubmitting={vitalsMutation.isPending}
+        onClose={() => setVitalsEntry(null)}
+        onSave={(vitals) => {
+          if (!vitalsEntry) {
+            return
+          }
+          vitalsMutation.mutate({
+            queueEntryId: vitalsEntry.id,
+            tokenNumber: vitalsEntry.tokenNumber,
+            vitals,
+          })
+        }}
       />
     </div>
   )

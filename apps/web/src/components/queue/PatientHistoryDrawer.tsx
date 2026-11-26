@@ -190,9 +190,30 @@ export function PatientHistoryDrawer({
                         <dd>{formatVitals(visit.vitals)}</dd>
                       </div>
                       <div>
-                        <dt className="font-medium text-muted">Diagnosis</dt>
-                        <dd>{visit.diagnosis}</dd>
+                        <dt className="font-medium text-muted">
+                          Primary diagnosis
+                        </dt>
+                        <dd>{visit.diagnosis || '—'}</dd>
                       </div>
+                      {(visit.additionalDiagnoses?.length ?? 0) > 0 ? (
+                        <div>
+                          <dt className="font-medium text-muted">
+                            Additional diagnoses
+                          </dt>
+                          <dd>
+                            <ul className="mt-1 flex flex-wrap gap-1.5">
+                              {visit.additionalDiagnoses.map((item) => (
+                                <li
+                                  key={item}
+                                  className="inline-flex rounded border border-border bg-canvas px-2 py-0.5 text-xs text-ink"
+                                >
+                                  {item}
+                                </li>
+                              ))}
+                            </ul>
+                          </dd>
+                        </div>
+                      ) : null}
                       <div>
                         <dt className="font-medium text-muted">Clinical notes</dt>
                         <dd>{visit.clinicalNotes}</dd>

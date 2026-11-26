@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BrandMark } from '../components/layout/BrandMark'
+import { PasswordInput } from '../components/ui/PasswordInput'
 import { useAuth } from '../hooks/useAuth'
 import { consumeSessionExpiredNotice } from '../services/authService'
 import { toUserFacingMessage } from '../utils/userFacingError'
@@ -60,18 +61,14 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
               className="cp-input mt-1"
             />
           </label>
-          <label className="cp-label">
-            Password
-            <input
-              type="password"
-              required
-              minLength={8}
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="cp-input mt-1"
-            />
-          </label>
+          <PasswordInput
+            label="Password"
+            required
+            minLength={8}
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
 
           {error ? (
             <p className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">

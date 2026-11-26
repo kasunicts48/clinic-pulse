@@ -5,6 +5,7 @@ import type {
   PrescriptionItem,
   TenantClinic,
 } from '../../types/clinic'
+import { formatDiagnoses } from '../../utils/diagnoses'
 import './clinical-print.css'
 
 export type ClinicalPrintDocument = 'PRESCRIPTION' | 'MC' | 'REFERRAL'
@@ -18,6 +19,7 @@ export interface ClinicalPrintModalProps {
   doctorName: string
   doctorSlmcNumber: string
   diagnosis: string
+  additionalDiagnoses?: string[]
   advice?: string
   chiefComplaint?: string
   examinationNotes?: string
@@ -129,6 +131,7 @@ export function ClinicalPrintModal({
   doctorName,
   doctorSlmcNumber,
   diagnosis,
+  additionalDiagnoses = [],
   advice = '',
   chiefComplaint = '',
   examinationNotes = '',
@@ -136,6 +139,7 @@ export function ClinicalPrintModal({
   documentDate = todayIsoDate(),
 }: ClinicalPrintModalProps) {
   const titleId = useId()
+  const diagnosisLine = formatDiagnoses(diagnosis, additionalDiagnoses)
   const [documentType, setDocumentType] =
     useState<ClinicalPrintDocument>('PRESCRIPTION')
   const [paper, setPaper] = useState<ClinicalPrintPaper>('A5')
@@ -160,11 +164,11 @@ export function ClinicalPrintModal({
     setReferralSpecialty('General Medicine')
     setReferredDoctor('')
     setReferralReason(
-      diagnosis
-        ? `Kindly review for further management of ${diagnosis}.`
+      diagnosisLine
+        ? `Kindly review for further management of ${diagnosisLine}.`
         : 'Kindly review for further specialist management.',
     )
-  }, [open, diagnosis, patient.id])
+  }, [open, diagnosisLine, patient.id])
 
   useEffect(() => {
     if (!open) {
@@ -341,7 +345,7 @@ export function ClinicalPrintModal({
                 <PatientBlock patient={patient} documentDate={documentDate} />
                 <p>
                   <span className="font-semibold">Diagnosis:</span>{' '}
-                  {diagnosis || '—'}
+                  {diagnosisLine || '—'}
                 </p>
                 <div>
                   <p className="mb-1 font-semibold">Rx</p>
@@ -418,7 +422,7 @@ export function ClinicalPrintModal({
                 </p>
                 <p>
                   <span className="font-semibold">Diagnosis:</span>{' '}
-                  {diagnosis || 'As clinically assessed'}
+                  {diagnosisLine || 'As clinically assessed'}
                 </p>
                 <p>
                   In my opinion, the above-named person is{' '}
@@ -463,7 +467,7 @@ export function ClinicalPrintModal({
                 </p>
                 <p>
                   <span className="font-semibold">Diagnosis:</span>{' '}
-                  {diagnosis || '—'}
+                  {diagnosisLine || '—'}
                 </p>
                 <p>
                   <span className="font-semibold">Reason for referral:</span>{' '}

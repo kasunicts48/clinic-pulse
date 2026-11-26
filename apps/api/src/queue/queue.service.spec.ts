@@ -6,12 +6,13 @@ describe('QueueService status transitions', () => {
   const tenantId = 'tenant_1';
   const queueEntryId = 'queue_1';
   const patientId = 'patient_1';
+  const queueDate = new Date('2026-11-26T00:00:00.000Z');
 
   const baseEntryRow = {
     id: queueEntryId,
     tenantId,
     patientId,
-    queueDate: new Date('2026-11-26T00:00:00.000Z'),
+    queueDate,
     tokenNumber: 'T-01',
     visitType: 'WALK_IN' as const,
     status: QueueStatus.WAITING,
@@ -45,21 +46,51 @@ describe('QueueService status transitions', () => {
 
   function createService(overrides?: {
     consultation?: { id: string; finalizedAt: Date | null } | null;
+    otherInConsultation?: { id: string; tokenNumber: string } | null;
+    entryStatus?: QueueStatus;
   }) {
-    let currentStatus: QueueStatus = QueueStatus.WAITING;
+    let currentStatus: QueueStatus =
+      overrides?.entryStatus ?? QueueStatus.WAITING;
     const consultation =
       overrides && 'consultation' in overrides
         ? overrides.consultation
         : null;
+    const otherInConsultation =
+      overrides && 'otherInConsultation' in overrides
+        ? overrides.otherInConsultation
+        : null;
 
     const prisma = {
       queueEntry: {
-        findFirst: jest.fn(async ({ select }: { select?: { id?: boolean } }) => {
-          if (select?.id) {
-            return { id: queueEntryId };
-          }
-          return null;
-        }),
+        findFirst: jest.fn(
+          async (args?: {
+            where?: {
+              status?: QueueStatus;
+              id?: string | { not?: string };
+            };
+            select?: Record<string, boolean>;
+          }) => {
+            const where = args?.where;
+            const isOtherActiveLookup =
+              where?.status === QueueStatus.IN_CONSULTATION &&
+              typeof where.id === 'object' &&
+              where.id?.not !== undefined;
+
+            if (isOtherActiveLookup) {
+              return otherInConsultation;
+            }
+
+            if (where?.id === 'missing' || where?.id === undefined) {
+              // not found path handled by returning null when id is missing string
+            }
+
+            return {
+              id: queueEntryId,
+              queueDate,
+              status: currentStatus,
+            };
+          },
+        ),
         update: jest.fn(async ({ data }: { data: { status: QueueStatus } }) => {
           currentStatus = data.status;
           return {
@@ -107,7 +138,6 @@ describe('QueueService status transitions', () => {
     );
     expect(getStatus()).toBe(QueueStatus.IN_CONSULTATION);
 
-    // Finalize consultation normally sets READY_FOR_DISPENSING; board/API may also set it.
     await service.updateStatus(
       tenantId,
       queueEntryId,
@@ -120,12 +150,47 @@ describe('QueueService status transitions', () => {
     expect(prisma.queueEntry.update).toHaveBeenCalledTimes(3);
   });
 
+  it('rejects a second IN_CONSULTATION for the same clinic/day', async () => {
+    const { service, prisma } = createService({
+      consultation: null,
+      otherInConsultation: { id: 'queue_other', tokenNumber: 'T-02' },
+    });
+
+    await expect(
+      service.updateStatus(
+        tenantId,
+        queueEntryId,
+        QueueStatus.IN_CONSULTATION,
+      ),
+    ).rejects.toThrow(/Finish or park the current consultation first/i);
+
+    expect(prisma.queueEntry.update).not.toHaveBeenCalled();
+  });
+
+  it('allows re-asserting IN_CONSULTATION for the same active visit', async () => {
+    const { service, prisma } = createService({
+      consultation: null,
+      entryStatus: QueueStatus.IN_CONSULTATION,
+      otherInConsultation: { id: 'queue_other', tokenNumber: 'T-02' },
+    });
+
+    const result = await service.updateStatus(
+      tenantId,
+      queueEntryId,
+      QueueStatus.IN_CONSULTATION,
+    );
+
+    expect(result.status).toBe(QueueStatus.IN_CONSULTATION);
+    expect(prisma.queueEntry.update).toHaveBeenCalled();
+  });
+
   it('rejects READY_FOR_DISPENSING → IN_CONSULTATION after consultation is finalized', async () => {
     const { service, prisma } = createService({
       consultation: {
         id: 'consult_1',
         finalizedAt: new Date('2026-11-26T09:00:00.000Z'),
       },
+      entryStatus: QueueStatus.READY_FOR_DISPENSING,
     });
 
     await expect(
@@ -145,6 +210,7 @@ describe('QueueService status transitions', () => {
         id: 'consult_1',
         finalizedAt: new Date('2026-11-26T09:00:00.000Z'),
       },
+      entryStatus: QueueStatus.COMPLETED,
     });
 
     await expect(

@@ -1,4 +1,4 @@
-import { History } from 'lucide-react'
+import { History, Plus, X } from 'lucide-react'
 import {
   useId,
   useMemo,
@@ -7,11 +7,18 @@ import {
   type KeyboardEvent,
 } from 'react'
 import type { Patient, Vitals } from '../../types/clinic'
+import {
+  FOLLOW_UP_DATE_ERROR,
+  isFollowUpDateValid,
+  tomorrowLocalDateOnly,
+} from '../../utils/dates'
+import { normalizeAdditionalDiagnoses } from '../../utils/diagnoses'
 
 export type ConsultationFormValues = {
   chiefComplaint: string
   examinationNotes: string
   diagnosis: string
+  additionalDiagnoses: string[]
   advice: string
   followUpDate: string
 }
@@ -86,7 +93,10 @@ export function ConsultationWorkspace({
   const diagnosisListId = `${formId}-diagnosis-suggestions`
   const [isDiagnosisOpen, setIsDiagnosisOpen] = useState(false)
   const [suggestionIndex, setSuggestionIndex] = useState(-1)
+  const [additionalDraft, setAdditionalDraft] = useState('')
+  const [additionalError, setAdditionalError] = useState<string | null>(null)
   const diagnosisRef = useRef<HTMLInputElement>(null)
+  const additionalRef = useRef<HTMLInputElement>(null)
   const blurCloseTimerRef = useRef<number | null>(null)
 
   const filteredSuggestions = useMemo(() => {
@@ -104,20 +114,66 @@ export function ConsultationWorkspace({
     setSuggestionIndex(-1)
   }
 
+  const setAdditionalDiagnoses = (next: string[]) => {
+    onChange({
+      additionalDiagnoses: normalizeAdditionalDiagnoses(
+        next,
+        values.diagnosis,
+      ),
+    })
+  }
+
+  const addAdditionalDiagnosis = (raw: string) => {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      setAdditionalError('Enter a diagnosis to add')
+      return
+    }
+    if (trimmed.length > 500) {
+      setAdditionalError('Keep each diagnosis under 500 characters')
+      return
+    }
+    const key = trimmed.toLowerCase()
+    if (key === values.diagnosis.trim().toLowerCase()) {
+      setAdditionalError('Already set as the primary diagnosis')
+      return
+    }
+    if (
+      values.additionalDiagnoses.some((item) => item.toLowerCase() === key)
+    ) {
+      setAdditionalError('Already added')
+      return
+    }
+    if (values.additionalDiagnoses.length >= 12) {
+      setAdditionalError('You can add up to 12 additional diagnoses')
+      return
+    }
+    setAdditionalDiagnoses([...values.additionalDiagnoses, trimmed])
+    setAdditionalDraft('')
+    setAdditionalError(null)
+    additionalRef.current?.focus()
+  }
+
+  const removeAdditionalDiagnosis = (index: number) => {
+    setAdditionalDiagnoses(
+      values.additionalDiagnoses.filter((_, i) => i !== index),
+    )
+  }
+
   const applySuggestion = (suggestion: string) => {
     if (blurCloseTimerRef.current !== null) {
       window.clearTimeout(blurCloseTimerRef.current)
       blurCloseTimerRef.current = null
     }
-    onChange({ diagnosis: suggestion })
+    onChange({
+      diagnosis: suggestion,
+      additionalDiagnoses: normalizeAdditionalDiagnoses(
+        values.additionalDiagnoses,
+        suggestion,
+      ),
+    })
     closeDiagnosisSuggestions()
-    // Move to next field after selection for rush-hour Tab/Enter flow
-    const advice = document.getElementById(`${formId}-advice`)
-    if (advice instanceof HTMLElement) {
-      advice.focus()
-    } else {
-      diagnosisRef.current?.focus()
-    }
+    additionalRef.current?.focus()
   }
 
   const handleDiagnosisKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -151,8 +207,19 @@ export function ConsultationWorkspace({
     }
   }
 
+  const handleAdditionalKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      addAdditionalDiagnosis(additionalDraft)
+    }
+  }
+
   const fieldClass =
     'w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20'
+  const minFollowUpDate = tomorrowLocalDateOnly()
+  const followUpDateInvalid =
+    values.followUpDate.trim().length > 0 &&
+    !isFollowUpDateValid(values.followUpDate)
 
   return (
     <section className="space-y-4" aria-label="Consultation workspace">
@@ -258,7 +325,8 @@ export function ConsultationWorkspace({
         onSubmit={(event) => event.preventDefault()}
       >
         <p className="text-sm text-muted">
-          Tab through fields · Enter applies a highlighted diagnosis suggestion
+          Tab through fields · Enter applies a highlighted primary diagnosis ·
+          Add extra diagnoses as chips
         </p>
 
         <div>
@@ -304,7 +372,7 @@ export function ConsultationWorkspace({
             htmlFor={`${formId}-diagnosis`}
             className="mb-1 block text-sm font-medium text-ink-secondary"
           >
-            Diagnosis
+            Primary diagnosis
           </label>
           <input
             ref={diagnosisRef}
@@ -318,7 +386,14 @@ export function ConsultationWorkspace({
             onChange={(event) => {
               setSuggestionIndex(-1)
               setIsDiagnosisOpen(true)
-              onChange({ diagnosis: event.target.value })
+              const nextPrimary = event.target.value
+              onChange({
+                diagnosis: nextPrimary,
+                additionalDiagnoses: normalizeAdditionalDiagnoses(
+                  values.additionalDiagnoses,
+                  nextPrimary,
+                ),
+              })
             }}
             onFocus={() => {
               if (blurCloseTimerRef.current !== null) {
@@ -373,6 +448,73 @@ export function ConsultationWorkspace({
 
         <div>
           <label
+            htmlFor={`${formId}-additional-diagnosis`}
+            className="mb-1 block text-sm font-medium text-ink-secondary"
+          >
+            Additional diagnoses
+          </label>
+          {values.additionalDiagnoses.length > 0 ? (
+            <div
+              className="mb-2 flex flex-wrap gap-1.5"
+              aria-label="Additional diagnoses list"
+            >
+              {values.additionalDiagnoses.map((item, index) => (
+                <span
+                  key={`${item}-${index}`}
+                  className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 text-sm text-ink"
+                >
+                  <span className="truncate">{item}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeAdditionalDiagnosis(index)}
+                    className="inline-flex rounded p-0.5 text-muted hover:bg-surface hover:text-ink"
+                    aria-label={`Remove ${item}`}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="mb-2 text-xs text-muted">
+              Optional — add comorbidities or secondary findings as chips
+            </p>
+          )}
+          <div className="flex gap-2">
+            <input
+              ref={additionalRef}
+              id={`${formId}-additional-diagnosis`}
+              name="additionalDiagnosis"
+              value={additionalDraft}
+              onChange={(event) => {
+                setAdditionalDraft(event.target.value)
+                if (additionalError) {
+                  setAdditionalError(null)
+                }
+              }}
+              onKeyDown={handleAdditionalKeyDown}
+              className={fieldClass}
+              autoComplete="off"
+              placeholder="e.g. Essential hypertension"
+            />
+            <button
+              type="button"
+              onClick={() => addAdditionalDiagnosis(additionalDraft)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm font-medium text-ink-secondary hover:bg-canvas"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add
+            </button>
+          </div>
+          {additionalError ? (
+            <p className="mt-1 text-xs text-red-700" role="alert">
+              {additionalError}
+            </p>
+          ) : null}
+        </div>
+
+        <div>
+          <label
             htmlFor={`${formId}-advice`}
             className="mb-1 block text-sm font-medium text-ink-secondary"
           >
@@ -399,12 +541,34 @@ export function ConsultationWorkspace({
             id={`${formId}-follow-up`}
             name="followUpDate"
             type="date"
+            min={minFollowUpDate}
             value={values.followUpDate}
             onChange={(event) =>
               onChange({ followUpDate: event.target.value })
             }
-            className={fieldClass}
+            aria-invalid={followUpDateInvalid}
+            aria-describedby={
+              followUpDateInvalid ? `${formId}-follow-up-error` : undefined
+            }
+            className={
+              followUpDateInvalid
+                ? `${fieldClass} border-red-500 focus:border-red-500 focus:ring-red-500/20`
+                : fieldClass
+            }
           />
+          {followUpDateInvalid ? (
+            <p
+              id={`${formId}-follow-up-error`}
+              className="mt-1 text-xs text-red-700"
+              role="alert"
+            >
+              {FOLLOW_UP_DATE_ERROR}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-muted">
+              Defaults to tomorrow · past dates and today are not allowed
+            </p>
+          )}
         </div>
       </form>
     </section>

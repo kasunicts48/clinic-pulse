@@ -58,6 +58,7 @@ export interface VisitRecord {
   visitDate: string
   chiefComplaint: string
   diagnosis: string
+  additionalDiagnoses: string[]
   clinicalNotes: string
   vitals: Vitals
   prescriptionsSummary: string[]
@@ -150,6 +151,7 @@ export interface ConsultationRecord {
   chiefComplaint: string
   examinationNotes: string
   diagnosis: string
+  additionalDiagnoses: string[]
   vitals: Vitals
   items: PrescriptionItem[]
   advice?: string

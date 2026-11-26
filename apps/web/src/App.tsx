@@ -168,6 +168,14 @@ function AuthenticatedWorkspace() {
             setConsultationEntryId(null)
             setView('queue')
           }}
+          onGoToDispensing={(entryId) => {
+            setConsultationEntryId(null)
+            setDispensingEntryId(entryId)
+            setView('dispensing')
+          }}
+          onConsultationFinalized={() => {
+            setConsultationEntryId(null)
+          }}
         />
       ) : null}
       {!isSuperAdmin && view === 'inventory' ? <InventoryPage /> : null}

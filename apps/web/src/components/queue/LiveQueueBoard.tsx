@@ -219,6 +219,12 @@ export function LiveQueueBoard({
         {visibleEntries.map((entry) => {
           const { patient, vitals } = entry
           const transitions = nextStatusActions(entry.status)
+          const hasActiveConsultation = entries.some(
+            (row) =>
+              row.status === 'IN_CONSULTATION' && row.id !== entry.id,
+          )
+          const startConsultBlocked =
+            entry.status === 'WAITING' && hasActiveConsultation
 
           return (
             <li key={entry.id} className="px-4 py-3">
@@ -290,8 +296,14 @@ export function LiveQueueBoard({
                   entry.status === 'IN_CONSULTATION' ? (
                     <button
                       type="button"
+                      disabled={startConsultBlocked}
+                      title={
+                        startConsultBlocked
+                          ? 'Finish or park the current consultation first.'
+                          : undefined
+                      }
                       onClick={() => onOpenConsultation?.(entry)}
-                      className="cp-btn-primary"
+                      className="cp-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {entry.status === 'WAITING'
                         ? 'Start consult'

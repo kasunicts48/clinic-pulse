@@ -396,6 +396,7 @@ export async function saveConsultation(
       chiefComplaint: input.chiefComplaint,
       examinationNotes: input.examinationNotes,
       diagnosis: input.diagnosis,
+      additionalDiagnoses: input.additionalDiagnoses ?? [],
       vitals: input.vitals,
       items: input.items.map((item) => ({
         id: item.id,

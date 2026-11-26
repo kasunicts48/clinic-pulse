@@ -35,6 +35,7 @@ export function mapConsultation(consultation: ConsultationWithItems) {
     chiefComplaint: consultation.chiefComplaint,
     examinationNotes: consultation.examinationNotes,
     diagnosis: consultation.diagnosis,
+    additionalDiagnoses: consultation.additionalDiagnoses ?? [],
     vitals: parseVitals(consultation.vitals),
     items: consultation.prescriptionItems
       .slice()

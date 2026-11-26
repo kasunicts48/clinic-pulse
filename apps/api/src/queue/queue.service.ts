@@ -121,7 +121,7 @@ export class QueueService {
     const entry = await this.findQueueEntryOrThrow(tenantId, queueEntryId);
 
     if (status === QueueStatus.IN_CONSULTATION) {
-      await this.assertCanEnterConsultation(tenantId, entry.id);
+      await this.assertCanEnterConsultation(tenantId, entry);
     }
 
     const updated = await this.prisma.queueEntry.update({
@@ -144,19 +144,42 @@ export class QueueService {
    * Once a visit has a finalized consultation, it must not return to
    * IN_CONSULTATION (that clears/breaks dispensing). Staff should add a
    * new queue entry for a new visit.
+   *
+   * Also enforces a single IN_CONSULTATION visit per clinic/day.
    */
   private async assertCanEnterConsultation(
     tenantId: string,
-    queueEntryId: string,
+    entry: { id: string; queueDate: Date; status: QueueStatus },
   ) {
     const consultation = await this.prisma.consultation.findFirst({
-      where: { tenantId, queueEntryId },
+      where: { tenantId, queueEntryId: entry.id },
       select: { id: true, finalizedAt: true },
     });
 
     if (consultation?.finalizedAt) {
       throw new BadRequestException(
         'This visit already has a finalized consultation. Add the patient to the queue again for a new visit.',
+      );
+    }
+
+    // Idempotent re-assert for the same visit is allowed.
+    if (entry.status === QueueStatus.IN_CONSULTATION) {
+      return;
+    }
+
+    const otherActive = await this.prisma.queueEntry.findFirst({
+      where: {
+        tenantId,
+        queueDate: entry.queueDate,
+        status: QueueStatus.IN_CONSULTATION,
+        id: { not: entry.id },
+      },
+      select: { id: true, tokenNumber: true },
+    });
+
+    if (otherActive) {
+      throw new BadRequestException(
+        'Finish or park the current consultation first.',
       );
     }
   }
@@ -196,7 +219,7 @@ export class QueueService {
   private async findQueueEntryOrThrow(tenantId: string, queueEntryId: string) {
     const entry = await this.prisma.queueEntry.findFirst({
       where: { id: queueEntryId, tenantId },
-      select: { id: true },
+      select: { id: true, queueDate: true, status: true },
     });
     if (!entry) {
       throw new NotFoundException(

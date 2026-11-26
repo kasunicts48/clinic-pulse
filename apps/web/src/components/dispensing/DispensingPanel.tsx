@@ -8,6 +8,7 @@ import type {
   UserRole,
 } from '../../types/clinic'
 import type { DispensingJob } from '../../types/clinicApi'
+import { formatDiagnoses } from '../../utils/diagnoses'
 import {
   dispenseSourceLabel,
   userRoleLabel,
@@ -232,8 +233,11 @@ export function DispensingPanel({
                   </span>
                 </h2>
                 <p className="text-sm text-muted">
-                  {activeJob.consultation.diagnosis} · Acting as{' '}
-                  {userRoleLabel(actorRole)}
+                  {formatDiagnoses(
+                    activeJob.consultation.diagnosis,
+                    activeJob.consultation.additionalDiagnoses,
+                  ) || 'No diagnosis'}{' '}
+                  · Acting as {userRoleLabel(actorRole)}
                 </p>
               </div>
               <button

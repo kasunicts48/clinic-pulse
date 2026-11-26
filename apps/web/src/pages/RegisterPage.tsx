@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { BrandMark } from '../components/layout/BrandMark'
+import { PasswordInput } from '../components/ui/PasswordInput'
 import { useAuth } from '../hooks/useAuth'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
@@ -148,21 +149,15 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
               className="cp-input mt-1"
             />
           </label>
-          <label className="cp-label">
-            Password
-            <input
-              type="password"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              value={form.password}
-              onChange={(e) => setField('password', e.target.value)}
-              className="cp-input mt-1"
-            />
-            <span className="mt-1 block text-xs font-normal text-muted">
-              At least 8 characters, include a letter and a number.
-            </span>
-          </label>
+          <PasswordInput
+            label="Password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={form.password}
+            onChange={(e) => setField('password', e.target.value)}
+            hint="At least 8 characters, include a letter and a number."
+          />
 
           {error ? (
             <p className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger sm:col-span-2">

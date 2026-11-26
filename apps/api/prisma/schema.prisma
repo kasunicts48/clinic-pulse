@@ -398,6 +398,7 @@ model VisitRecord {
   visitDate            DateTime @map("visit_date") @db.Date
   chiefComplaint       String   @map("chief_complaint")
   diagnosis            String
+  additionalDiagnoses  String[] @default([]) @map("additional_diagnoses")
   clinicalNotes        String   @default("") @map("clinical_notes")
   vitals               Json
   prescriptionsSummary String[] @default([]) @map("prescriptions_summary")
@@ -422,15 +423,16 @@ model Consultation {
   doctorUserId     String?   @map("doctor_user_id")
   doctorName       String    @map("doctor_name")
   slmcNumber       String    @map("slmc_number")
-  chiefComplaint   String    @map("chief_complaint")
-  examinationNotes String    @default("") @map("examination_notes")
-  diagnosis        String
-  vitals           Json
-  advice           String?
-  followUpDate     DateTime? @map("follow_up_date") @db.Date
-  finalizedAt      DateTime? @map("finalized_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  chiefComplaint      String    @map("chief_complaint")
+  examinationNotes    String    @default("") @map("examination_notes")
+  diagnosis           String
+  additionalDiagnoses String[]  @default([]) @map("additional_diagnoses")
+  vitals              Json
+  advice              String?
+  followUpDate        DateTime? @map("follow_up_date") @db.Date
+  finalizedAt         DateTime? @map("finalized_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
   tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   queueEntry        QueueEntry         @relation(fields: [queueEntryId], references: [id], onDelete: Restrict)

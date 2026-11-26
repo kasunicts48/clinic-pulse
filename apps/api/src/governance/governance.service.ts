@@ -74,6 +74,7 @@ export class GovernanceService {
       visitDate: v.visitDate.toISOString().slice(0, 10),
       chiefComplaint: v.chiefComplaint,
       diagnosis: v.diagnosis,
+      additionalDiagnoses: v.additionalDiagnoses ?? [],
       clinicalNotes: v.clinicalNotes,
       prescriptionsSummary: v.prescriptionsSummary,
       createdAt: v.createdAt.toISOString(),
@@ -240,12 +241,21 @@ export class GovernanceService {
       },
       {
         title: 'Visits',
-        headers: ['Date', 'Patient', 'Complaint', 'Diagnosis'],
+        headers: [
+          'Date',
+          'Patient',
+          'Complaint',
+          'Primary diagnosis',
+          'Additional diagnoses',
+        ],
         rows: visitRows.map((v) => [
           String(v.visitDate),
           String(v.patientId),
           String(v.chiefComplaint),
           String(v.diagnosis),
+          Array.isArray(v.additionalDiagnoses)
+            ? v.additionalDiagnoses.join('; ')
+            : '',
         ]),
       },
       {

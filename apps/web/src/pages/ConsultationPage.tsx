@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   canFinalizeWithClinicalSafety,
@@ -9,33 +10,49 @@ import {
   type ConsultationFormValues,
 } from '../components/consultation/ConsultationWorkspace'
 import { PediatricDoseHelper } from '../components/consultation/PediatricDoseHelper'
-import { PrescriptionBuilder } from '../components/consultation/PrescriptionBuilder'
 import { QuickPrescriptionActions } from '../components/consultation/QuickPrescriptionActions'
 import { ClinicalPrintModal } from '../components/print/ClinicalPrintModal'
 import { PatientHistoryDrawer } from '../components/queue/PatientHistoryDrawer'
 import { useConfirm } from '../hooks/useConfirm'
 import { getActiveTenantId } from '../services/authService'
 import {
+  COMMON_DISPENSARY_MEDICINES,
+  PrescriptionBuilder,
+} from '../components/consultation/PrescriptionBuilder'
+import {
   applyPrescriptionTemplate,
   getClinicProfile,
   getLastPrescriptionForPatient,
   getPrescriptionTemplates,
   getTodayQueue,
+  listDrugCatalog,
+  listInventory,
   saveConsultation,
   updateQueueStatus,
 } from '../services/clinicService'
 import type { PrescriptionItem, QueueEntry } from '../types/clinic'
 import { matchClinicalSafetyAlerts } from '../utils/clinicalSafety'
+import {
+  FOLLOW_UP_DATE_ERROR,
+  isFollowUpDateValid,
+  tomorrowLocalDateOnly,
+} from '../utils/dates'
+import {
+  buildMedicineSuggestions,
+  findDuplicateMedicine,
+} from '../utils/prescriptionMedicines'
 import { toUserFacingMessage } from '../utils/userFacingError'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 
-
-const EMPTY_FORM: ConsultationFormValues = {
-  chiefComplaint: '',
-  examinationNotes: '',
-  diagnosis: '',
-  advice: '',
-  followUpDate: '',
+function createEmptyConsultationForm(): ConsultationFormValues {
+  return {
+    chiefComplaint: '',
+    examinationNotes: '',
+    diagnosis: '',
+    additionalDiagnoses: [],
+    advice: '',
+    followUpDate: tomorrowLocalDateOnly(),
+  }
 }
 
 const CONSULTATION_ELIGIBLE_STATUSES = new Set([
@@ -68,17 +85,24 @@ function pickActiveEntry(
 export interface ConsultationPageProps {
   preferredQueueEntryId?: string | null
   onBackToQueue: () => void
+  onGoToDispensing?: (queueEntryId: string) => void
+  /** Clear App preferred consultation id after a successful finalize. */
+  onConsultationFinalized?: (queueEntryId: string) => void
 }
 
 export function ConsultationPage({
   preferredQueueEntryId = null,
   onBackToQueue,
+  onGoToDispensing,
+  onConsultationFinalized,
 }: ConsultationPageProps) {
   const confirm = useConfirm()
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [form, setForm] = useState<ConsultationFormValues>(EMPTY_FORM)
+  const [form, setForm] = useState<ConsultationFormValues>(
+    createEmptyConsultationForm,
+  )
   const [prescriptionItems, setPrescriptionItems] = useState<PrescriptionItem[]>(
     [],
   )
@@ -98,6 +122,9 @@ export function ConsultationPage({
   const [activeEntryId, setActiveEntryId] = useState<string | null>(
     preferredQueueEntryId,
   )
+  const [postFinalizeQueueEntryId, setPostFinalizeQueueEntryId] = useState<
+    string | null
+  >(null)
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -114,11 +141,45 @@ export function ConsultationPage({
     queryFn: () => getPrescriptionTemplates(TENANT_ID),
   })
 
+  const inventoryQuery = useQuery({
+    queryKey: ['inventory', TENANT_ID],
+    queryFn: () => listInventory(TENANT_ID),
+  })
+
+  const drugCatalogQuery = useQuery({
+    queryKey: ['drug-catalog', TENANT_ID],
+    queryFn: () => listDrugCatalog(TENANT_ID),
+    staleTime: 5 * 60_000,
+  })
+
+  const prescriptionMedicines = useMemo(
+    () =>
+      buildMedicineSuggestions({
+        inventory: inventoryQuery.data,
+        catalog: drugCatalogQuery.data,
+        common: COMMON_DISPENSARY_MEDICINES,
+      }),
+    [inventoryQuery.data, drugCatalogQuery.data],
+  )
+
   const entries = queueQuery.data ?? []
   const consultationEntries = useMemo(
     () => entries.filter(isConsultationEligible),
     [entries],
   )
+  const activeInConsultation = useMemo(
+    () =>
+      consultationEntries.find((entry) => entry.status === 'IN_CONSULTATION') ??
+      null,
+    [consultationEntries],
+  )
+  /** Single-active rule: while one visit is IN_CONSULTATION, selector only shows that visit. */
+  const selectableConsultationEntries = useMemo(() => {
+    if (activeInConsultation) {
+      return [activeInConsultation]
+    }
+    return consultationEntries.filter((entry) => entry.status === 'WAITING')
+  }, [consultationEntries, activeInConsultation])
   const activeEntry = useMemo(
     () =>
       pickActiveEntry(
@@ -196,31 +257,51 @@ export function ConsultationPage({
       if (!clinicQuery.data) {
         throw new Error('Clinic profile not loaded')
       }
-      await updateQueueStatus(TENANT_ID, activeEntry.id, 'IN_CONSULTATION')
-      return saveConsultation(TENANT_ID, {
-        queueEntryId: activeEntry.id,
+      const queueEntryId = activeEntry.id
+      await updateQueueStatus(TENANT_ID, queueEntryId, 'IN_CONSULTATION')
+      const consultation = await saveConsultation(TENANT_ID, {
+        queueEntryId,
         patientId: activeEntry.patientId,
         doctorName: 'Dr. N. Jayawardena',
         slmcNumber: clinicQuery.data.slmcNumber,
         chiefComplaint: form.chiefComplaint,
         examinationNotes: form.examinationNotes,
         diagnosis: form.diagnosis,
+        additionalDiagnoses: form.additionalDiagnoses,
         vitals: activeEntry.vitals,
         items: prescriptionItems,
         advice: form.advice || undefined,
         followUpDate: form.followUpDate || undefined,
       })
+      return { consultation, queueEntryId }
     },
-    onSuccess: async (consultation) => {
+    onSuccess: async ({ queueEntryId }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
         queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
       ])
-      setActiveEntryId(null)
-      setStatus(
-        `Consultation saved — ${consultation.items.length} Rx item(s) sent to ready for dispensing.`,
-        'success',
+      await queryClient.refetchQueries({
+        queryKey: ['queue', TENANT_ID, 'today'],
+      })
+
+      setForm(createEmptyConsultationForm())
+      setPrescriptionItems([])
+      setSafetyAcknowledged(false)
+      setHistoryOpen(false)
+      setIsPrintOpen(false)
+
+      onConsultationFinalized?.(queueEntryId)
+      setPostFinalizeQueueEntryId(queueEntryId)
+
+      const freshQueue =
+        queryClient.getQueryData<QueueEntry[]>(['queue', TENANT_ID, 'today']) ??
+        []
+      const nextWaiting = freshQueue.find(
+        (entry) => entry.status === 'WAITING',
       )
+      setActiveEntryId(nextWaiting?.id ?? null)
+      setStatusMessage('')
+      setStatusTone('neutral')
     },
     onError: (error: unknown) => {
       setStatus(toUserFacingMessage(error, "Couldn't finalize the consultation."), 'error')
@@ -268,7 +349,7 @@ export function ConsultationPage({
   }, [preferredQueueEntryId, consultationEntries])
 
   useEffect(() => {
-    setForm(EMPTY_FORM)
+    setForm(createEmptyConsultationForm())
     setPrescriptionItems([])
     setSafetyAcknowledged(false)
     setHistoryOpen(false)
@@ -280,25 +361,82 @@ export function ConsultationPage({
 
   return (
     <div className="cp-page max-w-5xl">
-      <StatusBanner message={statusMessage} tone={statusTone} />
+      {postFinalizeQueueEntryId ? (
+        <div className="cp-card flex flex-wrap items-center gap-2.5 border-emerald-200 bg-success-soft p-3 sm:p-3.5 dark:border-emerald-800">
+          <p className="min-w-0 flex-1 text-sm font-semibold text-success">
+            Sent to dispensing
+          </p>
+          <button
+            type="button"
+            className="cp-btn-primary"
+            onClick={() => {
+              const entryId = postFinalizeQueueEntryId
+              setPostFinalizeQueueEntryId(null)
+              onGoToDispensing?.(entryId)
+            }}
+          >
+            Go to Dispensing
+          </button>
+          <button
+            type="button"
+            className="cp-btn"
+            onClick={() => {
+              setPostFinalizeQueueEntryId(null)
+              onBackToQueue()
+            }}
+          >
+            Back to Queue
+          </button>
+        </div>
+      ) : (
+        <StatusBanner message={statusMessage} tone={statusTone} />
+      )}
 
       <div className="cp-card flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          {consultationEntries.length > 1 ? (
-            <label className="flex items-center gap-2 text-sm text-muted">
-              Active patient
-              <select
-                className="cp-input w-auto min-w-[14rem] py-2 text-sm"
-                value={activeEntry?.id ?? ''}
-                onChange={(event) => setActiveEntryId(event.target.value)}
-              >
-                {consultationEntries.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.tokenNumber} — {entry.patient.fullName}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {selectableConsultationEntries.length > 0 ? (
+            <div className="flex items-center gap-2 text-sm text-muted">
+              <label htmlFor="consultation-active-patient" className="shrink-0">
+                Active patient
+              </label>
+              <div className="relative min-w-[14rem]">
+                <select
+                  id="consultation-active-patient"
+                  className="cp-input w-full min-h-9 cursor-pointer appearance-none py-2 pr-9 text-sm"
+                  value={activeEntry?.id ?? ''}
+                  onChange={(event) => {
+                    const nextId = event.target.value
+                    if (
+                      activeInConsultation &&
+                      nextId !== activeInConsultation.id
+                    ) {
+                      setStatus(
+                        'Finish or park the current consultation first.',
+                        'error',
+                      )
+                      return
+                    }
+                    setActiveEntryId(nextId)
+                  }}
+                  title={
+                    activeInConsultation
+                      ? 'Park or finish the current consultation before switching patients'
+                      : undefined
+                  }
+                >
+                  {selectableConsultationEntries.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.tokenNumber} — {entry.patient.fullName}
+                      {entry.status === 'IN_CONSULTATION' ? ' (active)' : ''}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-muted"
+                  aria-hidden
+                />
+              </div>
+            </div>
           ) : null}
           <button type="button" onClick={onBackToQueue} className="cp-btn">
             Back to queue
@@ -314,15 +452,19 @@ export function ConsultationPage({
         {!queueQuery.isLoading && !activeEntry ? (
           <div className="cp-card border-dashed px-4 py-8 text-center">
             <p className="text-sm leading-relaxed text-muted">
-              No patients in today’s queue for consultation.
+              {postFinalizeQueueEntryId
+                ? 'Patient chart cleared. Choose where to go next, or wait for the next patient.'
+                : 'No patients in today’s queue for consultation.'}
             </p>
-            <button
-              type="button"
-              onClick={onBackToQueue}
-              className="cp-btn-primary mt-3"
-            >
-              Return to queue
-            </button>
+            {!postFinalizeQueueEntryId ? (
+              <button
+                type="button"
+                onClick={onBackToQueue}
+                className="cp-btn-primary mt-3"
+              >
+                Return to queue
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -373,10 +515,30 @@ export function ConsultationPage({
                 })()
               }}
             />
+            <PrescriptionBuilder
+              tenantId={TENANT_ID}
+              items={prescriptionItems}
+              onChange={setPrescriptionItems}
+              medicines={prescriptionMedicines}
+            />
             <PediatricDoseHelper
               initialWeightKg={activeEntry.vitals.weightKg}
               patientAgeYears={activeEntry.patient.age}
               onApplyToPrescription={(draft) => {
+                const duplicate = findDuplicateMedicine(prescriptionItems, {
+                  medicineName: draft.medicineName,
+                  genericName: draft.genericName,
+                  strength: draft.strength,
+                })
+                if (duplicate) {
+                  setStatus(duplicate.message, 'error')
+                  window.setTimeout(() => {
+                    setStatusMessage((prev) =>
+                      prev === duplicate.message ? '' : prev,
+                    )
+                  }, 3200)
+                  return
+                }
                 setPrescriptionItems((prev) => [
                   ...prev,
                   {
@@ -387,13 +549,9 @@ export function ConsultationPage({
                 ])
                 setStatus(
                   `Pediatric dose applied: ${draft.medicineName} ${draft.dosage} ${draft.frequency}.`,
+                  'success',
                 )
               }}
-            />
-            <PrescriptionBuilder
-              tenantId={TENANT_ID}
-              items={prescriptionItems}
-              onChange={setPrescriptionItems}
             />
             <ClinicalSafetyAlertBanner
               alerts={safetyAlerts}
@@ -419,6 +577,10 @@ export function ConsultationPage({
                         'Acknowledge clinical safety alerts before finalizing.',
                         'error',
                       )
+                      return
+                    }
+                    if (!isFollowUpDateValid(form.followUpDate)) {
+                      setStatus(FOLLOW_UP_DATE_ERROR, 'error')
                       return
                     }
                     const patientName =
@@ -458,6 +620,7 @@ export function ConsultationPage({
           doctorName="Dr. N. Jayawardena"
           doctorSlmcNumber={clinicQuery.data.slmcNumber}
           diagnosis={form.diagnosis}
+          additionalDiagnoses={form.additionalDiagnoses}
           advice={form.advice}
           chiefComplaint={form.chiefComplaint}
           examinationNotes={form.examinationNotes}

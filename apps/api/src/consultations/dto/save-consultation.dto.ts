@@ -1,5 +1,7 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsOptional,
   IsString,
@@ -8,6 +10,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { IsFollowUpDateFuture } from '../../common/validators/is-follow-up-date-future';
 import { PrescriptionItemDto } from '../../prescriptions/dto/prescription-item.dto';
 import { VitalsDto } from '../../queue/dto/vitals.dto';
 
@@ -44,6 +47,14 @@ export class SaveConsultationDto {
   @MaxLength(500)
   diagnosis!: string;
 
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(12)
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
+  additionalDiagnoses?: string[];
+
   @ValidateNested()
   @Type(() => VitalsDto)
   vitals!: VitalsDto;
@@ -63,5 +74,6 @@ export class SaveConsultationDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'followUpDate must be YYYY-MM-DD',
   })
+  @IsFollowUpDateFuture()
   followUpDate?: string;
 }
