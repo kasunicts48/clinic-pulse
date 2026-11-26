@@ -1,0 +1,31 @@
+---
+alwaysApply: true
+---
+---
+description: ClinicPulse backend multi-tenancy, Prisma schema, DTO validation, and atomic $transaction finalize logic
+globs:
+  - "apps/api/**/*"
+alwaysApply: false
+---
+
+# ClinicPulse Backend Contract (`apps/api`)
+
+## Multi-Tenancy & Roles
+- Every clinic-owned entity MUST include `tenant_id` (or `tenantId` mapped via `@map("tenant_id")`) and index it, covering at least: `Patient`, `QueueEntry`, `Consultation`, `PrescriptionItem`, `InventoryItem`, `Bill`, `PrescriptionTemplate`.
+- Every clinic-owned query, mutation, repository call, and API endpoint MUST scope by `tenant_id`. Never load or mutate cross-tenant data unless explicitly acting as `SUPER_ADMIN` for platform administration.
+- Roles: `SUPER_ADMIN`, `CLINIC_DOCTOR`, `CLINIC_ASSISTANT`. Enforce role checks in API endpoints/guards.
+- Never trust raw unverified `tenant_id` / `tenantId` from request bodies when derivable from authenticated context, except authorized `SUPER_ADMIN` cross-tenant flows.
+
+## Prisma Schema & DTO Validation
+- Inventory models MUST support pack-to-loose unit conversion (e.g. pack size / conversion factor), batch tracking, expiry tracking, and loose stock quantities—never unvalidated string stock notes.
+- Schema changes MUST include a corresponding Prisma migration and preserve multi-tenant constraints.
+- Every controller endpoint accepting body, query, or route params MUST use explicit DTOs with strict validation (`whitelist` / `forbidNonWhitelisted`) and ban `any`.
+- Validate enums (`dispenseSource`: `'IN_HOUSE' | 'OUTSIDE_PHARMACY'`, roles) and numeric bounds (quantities, prices, conversion factors) at the boundary.
+
+## `$transaction` Finalize Logic
+- Consultation/bill finalization MUST run inside a single `prisma.$transaction(async (tx) => { ... })` using `tx` for all reads/writes inside the flow.
+- Verify `tenant_id` ownership of the consultation, patient, prescription items, and inventory items inside `tx` before mutating state.
+- Enforce `dispenseSource`:
+  - `'IN_HOUSE'`: atomically check stock sufficiency and decrement stock inside `tx`; roll back if insufficient or invalid.
+  - `'OUTSIDE_PHARMACY'`: do NOT deduct clinic stock.
+- Persist/finalize prescription and bill atomically within the same `tx` with zero partial success; never swallow transaction errors or fake rollback success.

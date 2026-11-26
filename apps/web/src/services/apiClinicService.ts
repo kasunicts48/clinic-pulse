@@ -61,6 +61,14 @@ export class ApiError extends Error {
 
 export const UNAUTHORIZED_EVENT = 'clinicpulse:unauthorized'
 
+export type UnauthorizedEventDetail = {
+  reason: 'session_expired'
+  message: string
+}
+
+const SESSION_EXPIRED_MESSAGE =
+  'Your session expired. Please sign in again.'
+
 const DEFAULT_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:3001'
 
@@ -68,6 +76,40 @@ let runtimeConfig: ApiClinicConfig = {
   baseUrl: DEFAULT_BASE_URL.replace(/\/$/, ''),
   tenantId: import.meta.env.VITE_TENANT_ID?.trim() || '',
   accessToken: import.meta.env.VITE_AUTH_TOKEN?.trim() || '',
+}
+
+type SessionRefreshHandler = () => Promise<boolean>
+
+let sessionRefreshHandler: SessionRefreshHandler | null = null
+let refreshInFlight: Promise<boolean> | null = null
+
+export function registerSessionRefreshHandler(
+  handler: SessionRefreshHandler,
+): void {
+  sessionRefreshHandler = handler
+}
+
+export async function tryRefreshSession(): Promise<boolean> {
+  if (!sessionRefreshHandler) return false
+  if (!refreshInFlight) {
+    refreshInFlight = sessionRefreshHandler()
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null
+      })
+  }
+  return refreshInFlight
+}
+
+function emitSessionExpired(): void {
+  window.dispatchEvent(
+    new CustomEvent<UnauthorizedEventDetail>(UNAUTHORIZED_EVENT, {
+      detail: {
+        reason: 'session_expired',
+        message: SESSION_EXPIRED_MESSAGE,
+      },
+    }),
+  )
 }
 
 export function configureApiClinicService(
@@ -114,15 +156,13 @@ function readErrorDetail(
   return fallback
 }
 
-async function apiRequest<T>(
-  tenantId: string,
+async function apiFetch(
   path: string,
-  init?: RequestInit,
-): Promise<T> {
-  const config = requireAuthConfig(tenantId)
-  let response: Response
+  init: RequestInit | undefined,
+  config: ApiClinicConfig,
+): Promise<Response> {
   try {
-    response = await fetch(`${config.baseUrl}${path}`, {
+    return await fetch(`${config.baseUrl}${path}`, {
       ...init,
       headers: {
         Accept: 'application/json',
@@ -138,22 +178,46 @@ async function apiRequest<T>(
     }
     throw new ApiError(0, 'Failed to fetch')
   }
+}
+
+async function readFailedResponseDetail(response: Response): Promise<string> {
+  let detail = response.statusText
+  try {
+    const body = (await response.json()) as {
+      message?: string | string[]
+    }
+    detail = readErrorDetail(body, detail)
+  } catch {
+    // keep statusText
+  }
+  return detail
+}
+
+async function apiRequest<T>(
+  tenantId: string,
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const config = requireAuthConfig(tenantId)
+  let response = await apiFetch(path, init, config)
+
+  if (response.status === 401) {
+    const refreshed = await tryRefreshSession()
+    if (refreshed) {
+      const retryConfig = requireAuthConfig(tenantId)
+      response = await apiFetch(path, init, retryConfig)
+    } else {
+      emitSessionExpired()
+      const detail = await readFailedResponseDetail(response)
+      throw new ApiError(401, detail || SESSION_EXPIRED_MESSAGE)
+    }
+  }
 
   if (!response.ok) {
-    let detail = response.statusText
-    try {
-      const body = (await response.json()) as {
-        message?: string | string[]
-      }
-      detail = readErrorDetail(body, detail)
-    } catch {
-      // keep statusText
-    }
-
+    const detail = await readFailedResponseDetail(response)
     if (response.status === 401) {
-      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+      emitSessionExpired()
     }
-
     throw new ApiError(response.status, detail)
   }
 
@@ -604,19 +668,19 @@ export async function exportTenantData(
   tenantId: string,
   format: TenantExportFormat,
 ): Promise<TenantExportFile> {
-  const config = requireAuthConfig(tenantId)
+  const path = `/governance/export?format=${encodeURIComponent(format)}`
+  const buildExportInit = (config: ApiClinicConfig): RequestInit => ({
+    headers: {
+      Accept: '*/*',
+      Authorization: `Bearer ${config.accessToken}`,
+      'x-tenant-id': config.tenantId,
+    },
+  })
+
+  let config = requireAuthConfig(tenantId)
   let response: Response
   try {
-    response = await fetch(
-      `${config.baseUrl}/governance/export?format=${encodeURIComponent(format)}`,
-      {
-        headers: {
-          Accept: '*/*',
-          Authorization: `Bearer ${config.accessToken}`,
-          'x-tenant-id': config.tenantId,
-        },
-      },
-    )
+    response = await fetch(`${config.baseUrl}${path}`, buildExportInit(config))
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       throw error
@@ -624,16 +688,32 @@ export async function exportTenantData(
     throw new ApiError(0, 'Failed to fetch')
   }
 
-  if (!response.ok) {
-    let detail = response.statusText
-    try {
-      const body = (await response.json()) as { message?: string | string[] }
-      detail = readErrorDetail(body, detail)
-    } catch {
-      // keep statusText
+  if (response.status === 401) {
+    const refreshed = await tryRefreshSession()
+    if (refreshed) {
+      config = requireAuthConfig(tenantId)
+      try {
+        response = await fetch(
+          `${config.baseUrl}${path}`,
+          buildExportInit(config),
+        )
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error
+        }
+        throw new ApiError(0, 'Failed to fetch')
+      }
+    } else {
+      emitSessionExpired()
+      const detail = await readFailedResponseDetail(response)
+      throw new ApiError(401, detail || SESSION_EXPIRED_MESSAGE)
     }
+  }
+
+  if (!response.ok) {
+    const detail = await readFailedResponseDetail(response)
     if (response.status === 401) {
-      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+      emitSessionExpired()
     }
     throw new ApiError(response.status, detail)
   }

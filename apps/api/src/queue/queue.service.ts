@@ -119,6 +119,11 @@ export class QueueService {
     status: QueueStatus,
   ) {
     const entry = await this.findQueueEntryOrThrow(tenantId, queueEntryId);
+
+    if (status === QueueStatus.IN_CONSULTATION) {
+      await this.assertCanEnterConsultation(tenantId, entry.id);
+    }
+
     const updated = await this.prisma.queueEntry.update({
       where: { id: entry.id },
       data: { status },
@@ -133,6 +138,27 @@ export class QueueService {
       },
     });
     return mapQueueEntry(updated);
+  }
+
+  /**
+   * Once a visit has a finalized consultation, it must not return to
+   * IN_CONSULTATION (that clears/breaks dispensing). Staff should add a
+   * new queue entry for a new visit.
+   */
+  private async assertCanEnterConsultation(
+    tenantId: string,
+    queueEntryId: string,
+  ) {
+    const consultation = await this.prisma.consultation.findFirst({
+      where: { tenantId, queueEntryId },
+      select: { id: true, finalizedAt: true },
+    });
+
+    if (consultation?.finalizedAt) {
+      throw new BadRequestException(
+        'This visit already has a finalized consultation. Add the patient to the queue again for a new visit.',
+      );
+    }
   }
 
   async updateVitals(

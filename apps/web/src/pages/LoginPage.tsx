@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { BrandMark } from '../components/layout/BrandMark'
 import { useAuth } from '../hooks/useAuth'
+import { consumeSessionExpiredNotice } from '../services/authService'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 export interface LoginPageProps {
@@ -14,6 +15,13 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
 
+  useEffect(() => {
+    const notice = consumeSessionExpiredNotice()
+    if (notice) {
+      setError(notice)
+    }
+  }, [])
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setError('')
@@ -21,7 +29,11 @@ export function LoginPage({ onGoRegister }: LoginPageProps) {
     try {
       await login({ email, password })
     } catch (err) {
-      setError(toUserFacingMessage(err, "Couldn't sign you in. Please try again."))
+      setError(
+        toUserFacingMessage(err, "Couldn't sign you in. Please try again.", {
+          context: 'credentials',
+        }),
+      )
     } finally {
       setPending(false)
     }

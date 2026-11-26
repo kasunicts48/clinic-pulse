@@ -91,6 +91,14 @@ export function ClinicSummaryPage() {
       await queryClient.invalidateQueries({
         queryKey: ['clinic-staff-settings', TENANT_ID],
       })
+      setExportMessage('Staff settings updated.')
+      setExportTone('success')
+    },
+    onError: (error: unknown) => {
+      setExportMessage(
+        toUserFacingMessage(error, "Couldn't update staff settings."),
+      )
+      setExportTone('error')
     },
   })
 

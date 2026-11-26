@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   IntegratedBillModal,
   type IntegratedBillSubmitPayload,
@@ -27,7 +27,13 @@ import { toUserFacingMessage } from '../utils/userFacingError'
 
 type DispenseActor = Extract<UserRole, 'CLINIC_DOCTOR' | 'CLINIC_ASSISTANT'>
 
-export function DispensingPage() {
+export interface DispensingPageProps {
+  preferredQueueEntryId?: string | null
+}
+
+export function DispensingPage({
+  preferredQueueEntryId = null,
+}: DispensingPageProps) {
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
   const [actorRole, setActorRole] = useState<DispenseActor>('CLINIC_ASSISTANT')
@@ -35,15 +41,28 @@ export function DispensingPage() {
     'Dispense in-house items, record substitutions, then bill to deduct stock.',
   )
   const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
+  const [selectedQueueEntryId, setSelectedQueueEntryId] = useState<string | null>(
+    preferredQueueEntryId,
+  )
 
   const setStatus = (message: string, tone: StatusTone = 'neutral') => {
     setStatusMessage(message)
     setStatusTone(tone)
+    if (tone === 'error') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
   }
   const [billContext, setBillContext] = useState<CompleteDispensingResult | null>(
     null,
   )
   const [savedBillId, setSavedBillId] = useState<string | null>(null)
+  const [billError, setBillError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (preferredQueueEntryId) {
+      setSelectedQueueEntryId(preferredQueueEntryId)
+    }
+  }, [preferredQueueEntryId])
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -54,6 +73,22 @@ export function DispensingPage() {
     queryKey: ['dispensing', TENANT_ID],
     queryFn: () => listReadyForDispensing(TENANT_ID),
   })
+
+  useEffect(() => {
+    if (!preferredQueueEntryId || jobsQuery.isLoading) {
+      return
+    }
+    const jobs = jobsQuery.data ?? []
+    const match = jobs.find(
+      (job) => job.queueEntry.id === preferredQueueEntryId,
+    )
+    if (!match) {
+      setStatus(
+        'That patient is not ready for dispensing yet. Finalize consultation first.',
+        'error',
+      )
+    }
+  }, [preferredQueueEntryId, jobsQuery.data, jobsQuery.isLoading])
 
   const inventoryQuery = useQuery({
     queryKey: ['inventory', TENANT_ID],
@@ -109,6 +144,7 @@ export function DispensingPage() {
         'success',
       )
       setSavedBillId(null)
+      setBillError(null)
       setBillContext(result)
     },
     onError: (error: unknown) => {
@@ -134,18 +170,23 @@ export function DispensingPage() {
     onSuccess: async (bill) => {
       await invalidateAll()
       setSavedBillId(bill.id)
+      setBillError(null)
       setStatus(
         `Bill ${bill.id} saved — total ${formatLkr(bill.totalAmount)}, paid ${formatLkr(bill.paidAmount)} (${paymentStatusLabel(bill.paymentStatus)}).`,
         'success',
       )
     },
     onError: (error: unknown) => {
-      setStatus(toUserFacingMessage(error, "Couldn't save the bill."), 'error')
+      const message = toUserFacingMessage(error, "Couldn't save the bill.")
+      setBillError(message)
+      setStatus(message, 'error')
     },
   })
 
   return (
     <div className="cp-page">
+      <StatusBanner message={statusMessage} tone={statusTone} />
+
       <div className="cp-card flex flex-wrap items-center justify-end gap-2 p-3">
         <div
           className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-0.5"
@@ -182,14 +223,15 @@ export function DispensingPage() {
         inventory={inventoryQuery.data ?? []}
         substitutionLogs={logsQuery.data ?? []}
         actorRole={actorRole}
+        preferredQueueEntryId={selectedQueueEntryId}
         isLoading={jobsQuery.isLoading}
         isBusy={substituteMutation.isPending || completeMutation.isPending}
         onSubstitute={(request) => substituteMutation.mutate(request)}
         onCompleteDispensing={(consultationId) =>
           completeMutation.mutate(consultationId)
         }
+        onSelectQueueEntry={setSelectedQueueEntryId}
       />
-      <StatusBanner message={statusMessage} tone={statusTone} />
 
       {clinicQuery.data && billContext ? (
         <IntegratedBillModal
@@ -200,11 +242,16 @@ export function DispensingPage() {
           inventory={inventoryQuery.data ?? []}
           savedBillId={savedBillId}
           isSubmitting={billMutation.isPending}
+          errorMessage={billError}
           onClose={() => {
             setBillContext(null)
             setSavedBillId(null)
+            setBillError(null)
           }}
-          onSubmit={(payload) => billMutation.mutate(payload)}
+          onSubmit={(payload) => {
+            setBillError(null)
+            billMutation.mutate(payload)
+          }}
         />
       ) : null}
     </div>

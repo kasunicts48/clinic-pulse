@@ -1,0 +1,17 @@
+---
+alwaysApply: true
+---
+---
+description: Agentic execution discipline, strict task scope, minimal bug-fix diffs, and approval before fixing related issues
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# Agentic Execution & Scope Discipline
+
+1. **Strict Task Scope:** Keep changes focused on the active task or vertical slice. Do not perform drive-by refactors, rename unrelated symbols, reformat untouched lines, or add unrequested abstractions or scaffolding.
+2. **Bug Fix Minimal Diffs:** When asked to fix a specific bug, issue, or error, modify ONLY the files and lines directly responsible for that exact issue. Do not alter unrelated imports, comments, or formatting.
+3. **Ask Before Fixing Related Issues:** If you spot related bugs, edge cases, potential improvements, or side effects in connected code, do NOT apply them automatically. Finish the requested task first, clearly list the findings in text, and wait for explicit user approval before modifying anything beyond the original request.
+4. **Clarify High-Risk Ambiguity:** If a request is ambiguous in a way that affects `tenant_id` isolation, role permissions, or `$transaction` financial/stock integrity, ask a brief clarifying question before making destructive or cross-cutting edits.
+5. **Verify Before Finishing:** After making edits, run relevant typechecks, builds, or tests for the touched package(s) when available, and report what was verified along with any remaining risks or assumptions.

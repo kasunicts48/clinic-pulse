@@ -58,9 +58,13 @@ function countByStatus(entries: QueueEntry[]): QueueStatusCounts {
 
 export interface QueuePageProps {
   onOpenConsultation?: (queueEntryId: string) => void
+  onOpenDispensing?: (queueEntryId: string) => void
 }
 
-export function QueuePage({ onOpenConsultation }: QueuePageProps) {
+export function QueuePage({
+  onOpenConsultation,
+  onOpenDispensing,
+}: QueuePageProps) {
   const confirm = useConfirm()
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
@@ -109,7 +113,11 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
   })
 
   const invalidateQueue = async () => {
-    await queryClient.invalidateQueries({ queryKey: queueQueryKey })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queueQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
+      queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
+    ])
   }
 
   const registerMutation = useMutation({
@@ -194,6 +202,43 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
     },
   })
 
+  const openConsultationForEntry = (entry: QueueEntry) => {
+    if (entry.status !== 'WAITING' && entry.status !== 'IN_CONSULTATION') {
+      setStatus(
+        `${entry.tokenNumber} is not available for consultation (status: ${queueStatusLabel(entry.status)}).`,
+        'error',
+      )
+      return
+    }
+    if (entry.status === 'WAITING') {
+      statusMutation.mutate(
+        {
+          queueEntryId: entry.id,
+          status: 'IN_CONSULTATION',
+          tokenNumber: entry.tokenNumber,
+        },
+        {
+          onSuccess: (updated) => {
+            onOpenConsultation?.(updated.id)
+          },
+        },
+      )
+      return
+    }
+    onOpenConsultation?.(entry.id)
+  }
+
+  const openDispensingForEntry = (entry: QueueEntry) => {
+    if (entry.status !== 'READY_FOR_DISPENSING') {
+      setStatus(
+        'Finalize consultation first before opening Dispensing for this patient.',
+        'error',
+      )
+      return
+    }
+    onOpenDispensing?.(entry.id)
+  }
+
   const queueEntries = queueQuery.data ?? []
   const queueCounts = useMemo(() => countByStatus(queueEntries), [queueEntries])
   const searchResults =
@@ -228,19 +273,20 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
         <KpiCard label="Completed today" value={queueCounts.COMPLETED} />
       </div>
 
+      <StatusBanner message={statusMessage} tone={statusTone} />
+
       <div className="flex flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
           onClick={() => {
             const active =
               queueEntries.find((entry) => entry.status === 'IN_CONSULTATION') ??
-              queueEntries.find((entry) => entry.status === 'WAITING') ??
-              queueEntries[0]
+              queueEntries.find((entry) => entry.status === 'WAITING')
             if (active) {
-              onOpenConsultation?.(active.id)
+              openConsultationForEntry(active)
             } else {
               setStatus(
-                'No queue patient available for consultation.',
+                'No waiting or in-consultation patient available.',
                 'neutral',
               )
             }
@@ -297,22 +343,15 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
                   })
                   if (!ok) return
                 }
-                statusMutation.mutate(
-                  {
-                    queueEntryId: entry.id,
-                    status,
-                    tokenNumber: entry.tokenNumber,
-                  },
-                  {
-                    onSuccess: (updated) => {
-                      if (updated.status === 'IN_CONSULTATION') {
-                        onOpenConsultation?.(updated.id)
-                      }
-                    },
-                  },
-                )
+                statusMutation.mutate({
+                  queueEntryId: entry.id,
+                  status,
+                  tokenNumber: entry.tokenNumber,
+                })
               })()
             }}
+            onOpenConsultation={openConsultationForEntry}
+            onOpenDispensing={openDispensingForEntry}
             onViewHistory={(entry) => {
               setHistoryPatient(entry.patient)
             }}
@@ -329,8 +368,6 @@ export function QueuePage({ onOpenConsultation }: QueuePageProps) {
           />
         </div>
       </div>
-
-      <StatusBanner message={statusMessage} tone={statusTone} />
       <RegisterPatientDrawer
         open={isRegisterOpen}
         onClose={() => setIsRegisterOpen(false)}

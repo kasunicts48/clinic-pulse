@@ -38,20 +38,29 @@ const EMPTY_FORM: ConsultationFormValues = {
   followUpDate: '',
 }
 
+const CONSULTATION_ELIGIBLE_STATUSES = new Set([
+  'WAITING',
+  'IN_CONSULTATION',
+])
+
+function isConsultationEligible(entry: QueueEntry): boolean {
+  return CONSULTATION_ELIGIBLE_STATUSES.has(entry.status)
+}
+
 function pickActiveEntry(
   entries: QueueEntry[],
   preferredEntryId?: string | null,
 ): QueueEntry | null {
+  const eligible = entries.filter(isConsultationEligible)
   if (preferredEntryId) {
-    const preferred = entries.find((entry) => entry.id === preferredEntryId)
+    const preferred = eligible.find((entry) => entry.id === preferredEntryId)
     if (preferred) {
       return preferred
     }
   }
   return (
-    entries.find((entry) => entry.status === 'IN_CONSULTATION') ??
-    entries.find((entry) => entry.status === 'WAITING') ??
-    entries[0] ??
+    eligible.find((entry) => entry.status === 'IN_CONSULTATION') ??
+    eligible.find((entry) => entry.status === 'WAITING') ??
     null
   )
 }
@@ -82,6 +91,9 @@ export function ConsultationPage({
   const setStatus = (message: string, tone: StatusTone = 'neutral') => {
     setStatusMessage(message)
     setStatusTone(tone)
+    if (tone === 'error') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
   }
   const [activeEntryId, setActiveEntryId] = useState<string | null>(
     preferredQueueEntryId,
@@ -103,9 +115,17 @@ export function ConsultationPage({
   })
 
   const entries = queueQuery.data ?? []
+  const consultationEntries = useMemo(
+    () => entries.filter(isConsultationEligible),
+    [entries],
+  )
   const activeEntry = useMemo(
-    () => pickActiveEntry(entries, activeEntryId ?? preferredQueueEntryId),
-    [entries, activeEntryId, preferredQueueEntryId],
+    () =>
+      pickActiveEntry(
+        consultationEntries,
+        activeEntryId ?? preferredQueueEntryId,
+      ),
+    [consultationEntries, activeEntryId, preferredQueueEntryId],
   )
 
   const lastPrescriptionQuery = useQuery({
@@ -192,8 +212,11 @@ export function ConsultationPage({
       })
     },
     onSuccess: async (consultation) => {
-      await queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] })
-      await queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
+        queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
+      ])
+      setActiveEntryId(null)
       setStatus(
         `Consultation saved — ${consultation.items.length} Rx item(s) sent to ready for dispensing.`,
         'success',
@@ -230,10 +253,19 @@ export function ConsultationPage({
   )
 
   useEffect(() => {
-    if (preferredQueueEntryId) {
-      setActiveEntryId(preferredQueueEntryId)
+    if (!preferredQueueEntryId) {
+      return
     }
-  }, [preferredQueueEntryId])
+    const preferred = consultationEntries.find(
+      (entry) => entry.id === preferredQueueEntryId,
+    )
+    if (preferred) {
+      setActiveEntryId(preferred.id)
+      return
+    }
+    // Preferred visit left consultation eligibility (finalized / dispensing / done).
+    setActiveEntryId(null)
+  }, [preferredQueueEntryId, consultationEntries])
 
   useEffect(() => {
     setForm(EMPTY_FORM)
@@ -248,9 +280,11 @@ export function ConsultationPage({
 
   return (
     <div className="cp-page max-w-5xl">
+      <StatusBanner message={statusMessage} tone={statusTone} />
+
       <div className="cp-card flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          {entries.length > 1 ? (
+          {consultationEntries.length > 1 ? (
             <label className="flex items-center gap-2 text-sm text-muted">
               Active patient
               <select
@@ -258,7 +292,7 @@ export function ConsultationPage({
                 value={activeEntry?.id ?? ''}
                 onChange={(event) => setActiveEntryId(event.target.value)}
               >
-                {entries.map((entry) => (
+                {consultationEntries.map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.tokenNumber} — {entry.patient.fullName}
                   </option>
@@ -366,51 +400,45 @@ export function ConsultationPage({
               acknowledged={safetyAcknowledged}
               onAcknowledgedChange={setSafetyAcknowledged}
             />
-            <div className="cp-card flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-3.5">
-              <StatusBanner
-                message={statusMessage}
-                tone={statusTone}
-                className="min-w-0 flex-1"
-              />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={!clinicQuery.data}
-                  onClick={() => setIsPrintOpen(true)}
-                  className="cp-btn"
-                >
-                  Print documents
-                </button>
-                <button
-                  type="button"
-                  disabled={!canFinalize || finalizeMutation.isPending}
-                  onClick={() => {
-                    void (async () => {
-                      if (!canFinalize) {
-                        setStatus(
-                          'Acknowledge clinical safety alerts before finalizing.',
-                        )
-                        return
-                      }
-                      const patientName =
-                        activeEntry?.patient.fullName ?? 'this patient'
-                      const ok = await confirm({
-                        title: 'Finalize consultation?',
-                        description: `Save chart and prescription for ${patientName}, then move the visit to dispensing. This cannot be undone from the board.`,
-                        confirmLabel: 'Finalize',
-                        tone: 'primary',
-                      })
-                      if (!ok) return
-                      finalizeMutation.mutate()
-                    })()
-                  }}
-                  className="cp-btn-primary"
-                >
-                  {finalizeMutation.isPending
-                    ? 'Finalizing…'
-                    : 'Finalize consultation'}
-                </button>
-              </div>
+            <div className="cp-card flex flex-wrap items-center justify-end gap-2.5 p-3 sm:p-3.5">
+              <button
+                type="button"
+                disabled={!clinicQuery.data}
+                onClick={() => setIsPrintOpen(true)}
+                className="cp-btn"
+              >
+                Print documents
+              </button>
+              <button
+                type="button"
+                disabled={!canFinalize || finalizeMutation.isPending}
+                onClick={() => {
+                  void (async () => {
+                    if (!canFinalize) {
+                      setStatus(
+                        'Acknowledge clinical safety alerts before finalizing.',
+                        'error',
+                      )
+                      return
+                    }
+                    const patientName =
+                      activeEntry?.patient.fullName ?? 'this patient'
+                    const ok = await confirm({
+                      title: 'Finalize consultation?',
+                      description: `Save chart and prescription for ${patientName}, then move the visit to dispensing. This cannot be undone from the board.`,
+                      confirmLabel: 'Finalize',
+                      tone: 'primary',
+                    })
+                    if (!ok) return
+                    finalizeMutation.mutate()
+                  })()
+                }}
+                className="cp-btn-primary"
+              >
+                {finalizeMutation.isPending
+                  ? 'Finalizing…'
+                  : 'Finalize consultation'}
+              </button>
             </div>
           </div>
         ) : null}

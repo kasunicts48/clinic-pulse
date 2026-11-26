@@ -10,39 +10,75 @@ import type {
   UpdateDrugCatalogItemInput,
   UpdateSubscriptionPlanInput,
 } from '../types/clinic'
-import { ApiError, getApiClinicConfig } from './apiClinicService'
+import {
+  ApiError,
+  getApiClinicConfig,
+  tryRefreshSession,
+  UNAUTHORIZED_EVENT,
+  type UnauthorizedEventDetail,
+} from './apiClinicService'
+
+const SESSION_EXPIRED_MESSAGE =
+  'Your session expired. Please sign in again.'
+
+function emitSessionExpired(): void {
+  window.dispatchEvent(
+    new CustomEvent<UnauthorizedEventDetail>(UNAUTHORIZED_EVENT, {
+      detail: {
+        reason: 'session_expired',
+        message: SESSION_EXPIRED_MESSAGE,
+      },
+    }),
+  )
+}
 
 async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const config = getApiClinicConfig()
-  if (!config.accessToken) {
-    throw new Error(
-      'API auth token is missing. Set VITE_AUTH_TOKEN or call configureApiClinicService().',
-    )
-  }
-
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${config.accessToken}`,
-  }
-  if (config.tenantId) {
-    headers['x-tenant-id'] = config.tenantId
-  }
-
-  let response: Response
-  try {
-    response = await fetch(`${config.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...headers,
-        ...(init?.headers as Record<string, string> | undefined),
-      },
-    })
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw error
+  const buildHeaders = (): Record<string, string> => {
+    const config = getApiClinicConfig()
+    if (!config.accessToken) {
+      throw new Error(
+        'API auth token is missing. Set VITE_AUTH_TOKEN or call configureApiClinicService().',
+      )
     }
-    throw new ApiError(0, 'Failed to fetch')
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${config.accessToken}`,
+    }
+    if (config.tenantId) {
+      headers['x-tenant-id'] = config.tenantId
+    }
+    return {
+      ...headers,
+      ...(init?.headers as Record<string, string> | undefined),
+    }
+  }
+
+  const doFetch = async (): Promise<Response> => {
+    const config = getApiClinicConfig()
+    try {
+      return await fetch(`${config.baseUrl}${path}`, {
+        ...init,
+        headers: buildHeaders(),
+      })
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      throw new ApiError(0, 'Failed to fetch')
+    }
+  }
+
+  let response = await doFetch()
+
+  if (response.status === 401) {
+    const refreshed = await tryRefreshSession()
+    if (refreshed) {
+      response = await doFetch()
+    } else {
+      emitSessionExpired()
+      throw new ApiError(401, SESSION_EXPIRED_MESSAGE)
+    }
   }
 
   if (!response.ok) {
@@ -61,7 +97,7 @@ async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
       // keep statusText
     }
     if (response.status === 401) {
-      window.dispatchEvent(new CustomEvent('clinicpulse:unauthorized'))
+      emitSessionExpired()
     }
     throw new ApiError(response.status, detail)
   }

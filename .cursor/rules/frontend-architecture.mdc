@@ -1,0 +1,29 @@
+---
+alwaysApply: true
+---
+---
+description: ClinicPulse frontend clean architecture, TypeScript rules, tenant role UI guards, and clinical UX invariants
+globs:
+  - "apps/web/**/*"
+alwaysApply: false
+---
+
+# ClinicPulse Frontend Contract (`apps/web`)
+
+## Stack & Vertical Slices
+- Stack: React + Vite + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`) + TanStack Query + Lucide React.
+- Build in vertical slices only. Do not scaffold unrequested routes, screens, modules, or future phases.
+
+## Clean Architecture (`apps/web/src/`)
+- `src/types/`: Domain interfaces and shared types only.
+- `src/services/`: Data access, API clients, and mock data sources.
+- `src/hooks/`: TanStack Query / state orchestration over services.
+- `src/components/`: Presentational UI (feature folders e.g. `components/queue/`).
+- `src/pages/`: Route-level composition only.
+
+## Strict Frontend Rules
+- Ban TypeScript `any`. Use explicit interfaces/types in `src/types/`.
+- Presentational components MUST NOT contain raw mock arrays, inline domain fixtures, or direct `fetch`/API calls.
+- UI consumes hooks; hooks call services; services own transport/mocks.
+- Enforce role boundaries in UI (`SUPER_ADMIN`, `CLINIC_DOCTOR`, `CLINIC_ASSISTANT`), such as hiding or restricting sensitive clinic revenue totals from `CLINIC_ASSISTANT` when not permitted.
+- Keep allergy and chronic-condition warnings clearly visible (prefer red alerts), support fast keyboard-friendly clinical flows, and maintain clean A5/A4/thermal print layouts.

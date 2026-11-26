@@ -15,6 +15,14 @@ export interface LiveQueueBoardProps {
   onEditVitals: (entry: QueueEntry) => void
   onStatusChange: (entry: QueueEntry, status: QueueStatus) => void
   onViewHistory: (entry: QueueEntry) => void
+  /** Open Consultation for WAITING / IN_CONSULTATION visits. */
+  onOpenConsultation?: (entry: QueueEntry) => void
+  /**
+   * Open Dispensing for READY_FOR_DISPENSING visits.
+   * Also called for non-ready visits so the parent can show
+   * "Finalize consultation first".
+   */
+  onOpenDispensing?: (entry: QueueEntry) => void
 }
 
 const FILTER_TABS: { id: QueueBoardFilter; label: string }[] = [
@@ -91,11 +99,14 @@ function formatVitalsSummary(vitals: Vitals): string {
 function nextStatusActions(status: QueueStatus): QueueStatus[] {
   switch (status) {
     case 'WAITING':
-      return ['IN_CONSULTATION', 'CANCELLED']
+      // Start consult is handled via onOpenConsultation (sets IN_CONSULTATION).
+      return ['CANCELLED']
     case 'IN_CONSULTATION':
-      return ['READY_FOR_DISPENSING', 'WAITING', 'CANCELLED']
+      // READY_FOR_DISPENSING comes only from Finalize consultation — not the board.
+      return ['WAITING', 'CANCELLED']
     case 'READY_FOR_DISPENSING':
-      return ['COMPLETED', 'IN_CONSULTATION', 'CANCELLED']
+      // Do not send back to consultation from the board.
+      return ['COMPLETED', 'CANCELLED']
     case 'COMPLETED':
       return []
     case 'CANCELLED':
@@ -124,6 +135,8 @@ export function LiveQueueBoard({
   onEditVitals,
   onStatusChange,
   onViewHistory,
+  onOpenConsultation,
+  onOpenDispensing,
 }: LiveQueueBoardProps) {
   const [filter, setFilter] = useState<QueueBoardFilter>('ALL')
 
@@ -273,6 +286,37 @@ export function LiveQueueBoard({
                     <History className="h-4 w-4" aria-hidden="true" />
                     History
                   </button>
+                  {entry.status === 'WAITING' ||
+                  entry.status === 'IN_CONSULTATION' ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenConsultation?.(entry)}
+                      className="cp-btn-primary"
+                    >
+                      {entry.status === 'WAITING'
+                        ? 'Start consult'
+                        : 'Open consultation'}
+                    </button>
+                  ) : null}
+                  {entry.status === 'WAITING' ||
+                  entry.status === 'IN_CONSULTATION' ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDispensing?.(entry)}
+                      className="cp-btn"
+                    >
+                      To dispensing
+                    </button>
+                  ) : null}
+                  {entry.status === 'READY_FOR_DISPENSING' ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDispensing?.(entry)}
+                      className="cp-btn-primary"
+                    >
+                      Open dispensing
+                    </button>
+                  ) : null}
                   {transitions.map((status) => (
                     <button
                       key={`${entry.id}-${status}`}
@@ -283,7 +327,7 @@ export function LiveQueueBoard({
                           ? 'cp-btn-danger'
                           : status === 'COMPLETED'
                             ? 'cp-btn-primary !border-emerald-700 !bg-emerald-700 hover:!bg-emerald-800'
-                            : 'cp-btn-primary'
+                            : 'cp-btn'
                       }
                     >
                       {shortStatusActionLabel(status)}

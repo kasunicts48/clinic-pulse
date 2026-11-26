@@ -48,6 +48,7 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
         toUserFacingMessage(
           err,
           "Couldn't register the clinic. Please check the form and try again.",
+          { context: 'credentials' },
         ),
       )
     } finally {

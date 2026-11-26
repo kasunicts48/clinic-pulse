@@ -1,5 +1,5 @@
 import { CheckCircle2, RefreshCw } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '../../hooks/useConfirm'
 import type {
   InventoryItem,
@@ -27,10 +27,12 @@ export interface DispensingPanelProps {
   inventory: InventoryItem[]
   substitutionLogs: SubstitutionLogEntry[]
   actorRole: Extract<UserRole, 'CLINIC_DOCTOR' | 'CLINIC_ASSISTANT'>
+  preferredQueueEntryId?: string | null
   isLoading?: boolean
   isBusy?: boolean
   onSubstitute: (request: SubstituteRequest) => void
   onCompleteDispensing: (consultationId: string) => void
+  onSelectQueueEntry?: (queueEntryId: string) => void
 }
 
 function RxLine({ item }: { item: PrescriptionItem }) {
@@ -74,10 +76,12 @@ export function DispensingPanel({
   inventory,
   substitutionLogs,
   actorRole,
+  preferredQueueEntryId = null,
   isLoading = false,
   isBusy = false,
   onSubstitute,
   onCompleteDispensing,
+  onSelectQueueEntry,
 }: DispensingPanelProps) {
   const confirm = useConfirm()
   const [activeConsultationId, setActiveConsultationId] = useState<string | null>(
@@ -87,14 +91,34 @@ export function DispensingPanel({
   const [substituteInventoryId, setSubstituteInventoryId] = useState('')
   const [substituteReason, setSubstituteReason] = useState('')
 
+  useEffect(() => {
+    if (!preferredQueueEntryId || jobs.length === 0) {
+      return
+    }
+    const match = jobs.find(
+      (job) => job.queueEntry.id === preferredQueueEntryId,
+    )
+    if (match) {
+      setActiveConsultationId(match.consultation.id)
+    }
+  }, [preferredQueueEntryId, jobs])
+
   const activeJob = useMemo(() => {
     if (jobs.length === 0) {
       return null
     }
+    if (preferredQueueEntryId) {
+      const preferred = jobs.find(
+        (job) => job.queueEntry.id === preferredQueueEntryId,
+      )
+      if (preferred) {
+        return preferred
+      }
+    }
     return (
       jobs.find((job) => job.consultation.id === activeConsultationId) ?? jobs[0]
     )
-  }, [jobs, activeConsultationId])
+  }, [jobs, activeConsultationId, preferredQueueEntryId])
 
   const chronologicalLogs = useMemo(
     () =>
@@ -169,6 +193,7 @@ export function DispensingPanel({
                   type="button"
                   onClick={() => {
                     setActiveConsultationId(job.consultation.id)
+                    onSelectQueueEntry?.(job.queueEntry.id)
                     setSubstitutingItemId(null)
                     setSubstituteInventoryId('')
                     setSubstituteReason('')

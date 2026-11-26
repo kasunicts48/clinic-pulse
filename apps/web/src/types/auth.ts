@@ -17,8 +17,11 @@ export interface AuthTenantSummary {
 
 export interface AuthSession {
   accessToken: string
+  refreshToken: string
   tokenType: 'Bearer'
   expiresIn: string
+  accessTokenExpiresAt?: string
+  refreshTokenExpiresAt?: string
   user: AuthUser
   tenant?: AuthTenantSummary
 }

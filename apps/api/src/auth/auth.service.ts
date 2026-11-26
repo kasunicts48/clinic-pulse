@@ -17,6 +17,19 @@ import { JwtPayload } from '../common/interfaces/jwt-payload.interface';
 import { PLAN_CODES } from '../subscriptions/subscription.constants';
 
 const BCRYPT_ROUNDS = 12;
+const DEFAULT_ACCESS_TTL = '30m';
+const DEFAULT_REFRESH_IDLE_DAYS = 3;
+const DEFAULT_REFRESH_MAX_DAYS = 14;
+
+type AuthUserSnapshot = {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  tenantId: string | null;
+  slmcNumber: string | null;
+  createdAt?: Date;
+};
 
 @Injectable()
 export class AuthService {
@@ -114,17 +127,10 @@ export class AuthService {
       return { tenant, subscription, user };
     });
 
-    const accessToken = await this.signAccessToken({
-      sub: result.user.id,
-      email: result.user.email,
-      role: result.user.role,
-      tenantId: result.user.tenantId,
-    });
+    const tokens = await this.issueTokenPair(result.user);
 
     return {
-      accessToken,
-      tokenType: 'Bearer' as const,
-      expiresIn: this.config.get<string>('JWT_EXPIRES_IN') ?? '30m',
+      ...tokens,
       user: result.user,
       tenant: {
         id: result.tenant.id,
@@ -154,17 +160,17 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const accessToken = await this.signAccessToken({
-      sub: user.id,
+    const tokens = await this.issueTokenPair({
+      id: user.id,
       email: user.email,
+      fullName: user.fullName,
       role: user.role,
       tenantId: user.tenantId,
+      slmcNumber: user.slmcNumber,
     });
 
     return {
-      accessToken,
-      tokenType: 'Bearer' as const,
-      expiresIn: this.config.get<string>('JWT_EXPIRES_IN') ?? '30m',
+      ...tokens,
       user: {
         id: user.id,
         email: user.email,
@@ -174,6 +180,118 @@ export class AuthService {
         slmcNumber: user.slmcNumber,
       },
     };
+  }
+
+  async refresh(refreshTokenRaw: string) {
+    const now = new Date();
+    const tokenHash = this.hashToken(refreshTokenRaw);
+
+    const existing = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            role: true,
+            tenantId: true,
+            slmcNumber: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+
+    if (
+      !existing ||
+      existing.revokedAt ||
+      existing.expiresAt <= now ||
+      existing.absoluteExpiresAt <= now ||
+      !existing.user.isActive
+    ) {
+      if (existing && !existing.revokedAt) {
+        await this.prisma.refreshToken.update({
+          where: { id: existing.id },
+          data: { revokedAt: now },
+        });
+      }
+      throw new UnauthorizedException(
+        'Your session expired. Please sign in again.',
+      );
+    }
+
+    const accessToken = await this.signAccessToken({
+      sub: existing.user.id,
+      email: existing.user.email,
+      role: existing.user.role,
+      tenantId: existing.user.tenantId,
+    });
+    const accessTtl = this.accessTokenTtl();
+    const accessTokenExpiresAt = new Date(now.getTime() + accessTtl.ms);
+
+    const nextIdleExpiry = new Date(
+      now.getTime() + this.refreshIdleMs(),
+    );
+    const refreshExpiresAt =
+      nextIdleExpiry < existing.absoluteExpiresAt
+        ? nextIdleExpiry
+        : existing.absoluteExpiresAt;
+
+    const rawRefresh = randomBytes(48).toString('hex');
+    const nextHash = this.hashToken(rawRefresh);
+
+    await this.prisma.$transaction(async (tx) => {
+      const created = await tx.refreshToken.create({
+        data: {
+          userId: existing.userId,
+          tokenHash: nextHash,
+          expiresAt: refreshExpiresAt,
+          absoluteExpiresAt: existing.absoluteExpiresAt,
+          lastUsedAt: now,
+        },
+      });
+
+      await tx.refreshToken.update({
+        where: { id: existing.id },
+        data: {
+          revokedAt: now,
+          lastUsedAt: now,
+          replacedByTokenId: created.id,
+        },
+      });
+    });
+
+    return {
+      accessToken,
+      refreshToken: rawRefresh,
+      tokenType: 'Bearer' as const,
+      expiresIn: accessTtl.raw,
+      accessTokenExpiresAt: accessTokenExpiresAt.toISOString(),
+      refreshTokenExpiresAt: refreshExpiresAt.toISOString(),
+      user: {
+        id: existing.user.id,
+        email: existing.user.email,
+        fullName: existing.user.fullName,
+        role: existing.user.role,
+        tenantId: existing.user.tenantId,
+        slmcNumber: existing.user.slmcNumber,
+      },
+    };
+  }
+
+  async logout(refreshTokenRaw?: string) {
+    if (!refreshTokenRaw) {
+      return { message: 'Signed out' };
+    }
+
+    const tokenHash = this.hashToken(refreshTokenRaw);
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    return { message: 'Signed out' };
   }
 
   async requestPasswordReset(dto: PasswordResetRequestDto) {
@@ -247,6 +365,7 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
+    const now = new Date();
 
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -255,23 +374,113 @@ export class AuthService {
       });
       await tx.passwordResetToken.update({
         where: { id: reset.id },
-        data: { usedAt: new Date() },
+        data: { usedAt: now },
       });
       await tx.passwordResetToken.updateMany({
         where: { userId: user.id, usedAt: null },
-        data: { usedAt: new Date() },
+        data: { usedAt: now },
+      });
+      // Invalidate all refresh sessions after password change.
+      await tx.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now },
       });
     });
 
     return { message: 'Password has been reset successfully' };
   }
 
+  private async issueTokenPair(user: AuthUserSnapshot) {
+    const now = new Date();
+    const accessTtl = this.accessTokenTtl();
+    const accessTokenExpiresAt = new Date(now.getTime() + accessTtl.ms);
+    const absoluteExpiresAt = new Date(now.getTime() + this.refreshMaxMs());
+    const refreshExpiresAt = new Date(
+      Math.min(
+        now.getTime() + this.refreshIdleMs(),
+        absoluteExpiresAt.getTime(),
+      ),
+    );
+
+    const accessToken = await this.signAccessToken({
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      tenantId: user.tenantId,
+    });
+
+    const rawRefresh = randomBytes(48).toString('hex');
+    await this.prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: this.hashToken(rawRefresh),
+        expiresAt: refreshExpiresAt,
+        absoluteExpiresAt,
+        lastUsedAt: now,
+      },
+    });
+
+    return {
+      accessToken,
+      refreshToken: rawRefresh,
+      tokenType: 'Bearer' as const,
+      expiresIn: accessTtl.raw,
+      accessTokenExpiresAt: accessTokenExpiresAt.toISOString(),
+      refreshTokenExpiresAt: refreshExpiresAt.toISOString(),
+    };
+  }
+
   private async signAccessToken(payload: JwtPayload): Promise<string> {
-    const expiresIn = this.config.get<string>('JWT_EXPIRES_IN') ?? '30m';
+    const expiresIn = this.accessTokenTtl().raw;
     return this.jwt.signAsync(payload, {
       secret: this.config.getOrThrow<string>('JWT_SECRET'),
       expiresIn: expiresIn as `${number}${'s' | 'm' | 'h' | 'd'}`,
     });
+  }
+
+  private accessTokenTtl(): { raw: string; ms: number } {
+    const raw =
+      this.config.get<string>('JWT_EXPIRES_IN')?.trim() || DEFAULT_ACCESS_TTL;
+    return { raw, ms: this.parseDurationToMs(raw, 30 * 60 * 1000) };
+  }
+
+  private refreshIdleMs(): number {
+    const days = Number(
+      this.config.get<string>('REFRESH_TOKEN_IDLE_DAYS') ??
+        DEFAULT_REFRESH_IDLE_DAYS,
+    );
+    const safeDays =
+      Number.isFinite(days) && days > 0 ? days : DEFAULT_REFRESH_IDLE_DAYS;
+    return safeDays * 24 * 60 * 60 * 1000;
+  }
+
+  private refreshMaxMs(): number {
+    const days = Number(
+      this.config.get<string>('REFRESH_TOKEN_MAX_DAYS') ??
+        DEFAULT_REFRESH_MAX_DAYS,
+    );
+    const safeDays =
+      Number.isFinite(days) && days > 0 ? days : DEFAULT_REFRESH_MAX_DAYS;
+    return safeDays * 24 * 60 * 60 * 1000;
+  }
+
+  private parseDurationToMs(value: string, fallbackMs: number): number {
+    const match = /^(\d+)(s|m|h|d)$/i.exec(value.trim());
+    if (!match) return fallbackMs;
+    const amount = Number(match[1]);
+    if (!Number.isFinite(amount) || amount <= 0) return fallbackMs;
+    switch (match[2].toLowerCase()) {
+      case 's':
+        return amount * 1000;
+      case 'm':
+        return amount * 60 * 1000;
+      case 'h':
+        return amount * 60 * 60 * 1000;
+      case 'd':
+        return amount * 24 * 60 * 60 * 1000;
+      default:
+        return fallbackMs;
+    }
   }
 
   private hashToken(rawToken: string): string {

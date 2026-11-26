@@ -9,6 +9,7 @@ import type {
   PrescriptionItem,
   TenantClinic,
 } from '../../types/clinic'
+import { StatusBanner } from '../ui/StatusBanner'
 import {
   paymentModeLabel,
   paymentStatusLabel,
@@ -49,6 +50,8 @@ export interface IntegratedBillModalProps {
   inventory: InventoryItem[]
   savedBillId?: string | null
   isSubmitting?: boolean
+  /** Visible API/mutation failure (e.g. insufficient stock). */
+  errorMessage?: string | null
   onClose: () => void
   onSubmit: (payload: IntegratedBillSubmitPayload) => void
 }
@@ -119,6 +122,7 @@ export function IntegratedBillModal({
   inventory,
   savedBillId = null,
   isSubmitting = false,
+  errorMessage = null,
   onClose,
   onSubmit,
 }: IntegratedBillModalProps) {
@@ -260,6 +264,10 @@ export function IntegratedBillModal({
         </div>
 
         <div className="clinical-print-no-print flex-1 space-y-4 overflow-y-auto px-4 py-4">
+          {errorMessage ? (
+            <StatusBanner message={errorMessage} tone="error" />
+          ) : null}
+
           <div className="rounded-md border border-border bg-canvas px-3 py-2 text-sm text-ink-secondary">
             <p className="font-medium text-ink">{patient.fullName}</p>
             <p className="text-sm text-muted">

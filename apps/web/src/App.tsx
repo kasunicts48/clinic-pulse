@@ -26,6 +26,11 @@ const queryClient = new QueryClient({
       retry: 1,
       refetchOnWindowFocus: false,
     },
+    mutations: {
+      // Pages/components own visible feedback via onError + StatusBanner.
+      // Avoid relying on console-only failure reporting.
+      throwOnError: false,
+    },
   },
 })
 
@@ -69,6 +74,9 @@ function AuthenticatedWorkspace() {
   const { session, logout } = useAuth()
   const [view, setView] = useState<AppNavId>('queue')
   const [consultationEntryId, setConsultationEntryId] = useState<string | null>(
+    null,
+  )
+  const [dispensingEntryId, setDispensingEntryId] = useState<string | null>(
     null,
   )
 
@@ -147,16 +155,25 @@ function AuthenticatedWorkspace() {
             setConsultationEntryId(entryId)
             setView('consultation')
           }}
+          onOpenDispensing={(entryId) => {
+            setDispensingEntryId(entryId)
+            setView('dispensing')
+          }}
         />
       ) : null}
       {!isSuperAdmin && view === 'consultation' ? (
         <ConsultationPage
           preferredQueueEntryId={consultationEntryId}
-          onBackToQueue={() => setView('queue')}
+          onBackToQueue={() => {
+            setConsultationEntryId(null)
+            setView('queue')
+          }}
         />
       ) : null}
       {!isSuperAdmin && view === 'inventory' ? <InventoryPage /> : null}
-      {!isSuperAdmin && view === 'dispensing' ? <DispensingPage /> : null}
+      {!isSuperAdmin && view === 'dispensing' ? (
+        <DispensingPage preferredQueueEntryId={dispensingEntryId} />
+      ) : null}
       {!isSuperAdmin && view === 'summary' ? <ClinicSummaryPage /> : null}
       {!isSuperAdmin && view === 'billing' ? <SubscriptionPage /> : null}
     </AppShell>

@@ -18,9 +18,15 @@ export function StatusBanner({
   tone = 'neutral',
   className = '',
 }: StatusBannerProps) {
+  if (!message.trim()) {
+    return null
+  }
+
   return (
     <p
-      className={`rounded-xl border px-3 py-1.5 text-sm leading-snug ${toneClass[tone]} ${className}`}
+      className={`rounded-xl border px-3 py-1.5 text-sm leading-snug ${toneClass[tone]} ${
+        tone === 'error' ? 'sticky top-0 z-20 shadow-sm' : ''
+      } ${className}`}
       role="status"
       aria-live={tone === 'error' ? 'assertive' : 'polite'}
     >

@@ -50,13 +50,29 @@ function getRawMessage(error: unknown): string {
   return ''
 }
 
+const CREDENTIALS_MESSAGE = 'Email or password is incorrect.'
+const SESSION_EXPIRED_MESSAGE = 'Your session expired. Please sign in again.'
+
+export type UserFacingErrorContext = 'credentials' | 'session'
+
+export type UserFacingErrorOptions = {
+  /**
+   * `credentials` — pre-session login/register failures (bad email/password).
+   * `session` (default) — mid-session expired/invalid token failures.
+   */
+  context?: UserFacingErrorContext
+}
+
 /**
  * Map any thrown value to a calm, actionable message for clinic staff.
  */
 export function toUserFacingMessage(
   error: unknown,
   fallback: string = DEFAULT_FALLBACK,
+  options?: UserFacingErrorOptions,
 ): string {
+  const context = options?.context ?? 'session'
+
   if (error instanceof DOMException && error.name === 'AbortError') {
     return 'Request was cancelled.'
   }
@@ -81,7 +97,9 @@ export function toUserFacingMessage(
   }
 
   if (status === 401) {
-    return 'Your session expired. Please sign in again.'
+    return context === 'credentials'
+      ? CREDENTIALS_MESSAGE
+      : SESSION_EXPIRED_MESSAGE
   }
   if (status === 403) {
     return "You don't have permission to do that."
@@ -114,7 +132,9 @@ export function toUserFacingMessage(
       return "You don't have permission to do that."
     }
     if (/^unauthorized$/i.test(detail)) {
-      return 'Your session expired. Please sign in again.'
+      return context === 'credentials'
+        ? CREDENTIALS_MESSAGE
+        : SESSION_EXPIRED_MESSAGE
     }
     return detail
   }
