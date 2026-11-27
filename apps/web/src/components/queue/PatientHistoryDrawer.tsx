@@ -53,8 +53,8 @@ function formatVitals(vitals: Vitals): string {
   return parts.length > 0 ? parts.join(' · ') : 'No vitals recorded'
 }
 
-function sortChronological(visits: VisitRecord[]): VisitRecord[] {
-  return [...visits].sort((a, b) => a.visitDate.localeCompare(b.visitDate))
+function sortByVisitDateDesc(visits: VisitRecord[]): VisitRecord[] {
+  return [...visits].sort((a, b) => b.visitDate.localeCompare(a.visitDate))
 }
 
 export function PatientHistoryDrawer({
@@ -100,7 +100,7 @@ export function PatientHistoryDrawer({
   }, [open, patient])
 
   const visits = useMemo(
-    () => (patient ? sortChronological(patient.visitHistory) : []),
+    () => (patient ? sortByVisitDateDesc(patient.visitHistory) : []),
     [patient],
   )
 

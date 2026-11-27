@@ -7,6 +7,16 @@ import {
   type FormEvent,
 } from 'react'
 import type { Patient, VisitType, Vitals } from '../../types/clinic'
+import {
+  formatBloodSugar,
+  validateBloodSugarValue,
+} from '../../utils/bloodSugar'
+import {
+  EMPTY_VITALS_FORM,
+  vitalsToFormFields,
+  type VitalsFormFields,
+} from '../../utils/vitals'
+import { BloodSugarInput } from '../ui/BloodSugarInput'
 
 export type AddToQueuePayload = {
   patientId: string
@@ -17,30 +27,18 @@ export type AddToQueuePayload = {
 export interface AddToQueueModalProps {
   open: boolean
   patient: Patient | null
+  /** Prefill from last visit / prior queue vitals when re-adding a patient. */
+  initialVitals?: Vitals | null
   onClose: () => void
   onConfirm: (payload: AddToQueuePayload) => void
   isSubmitting?: boolean
 }
 
-type VitalsForm = {
-  bp: string
-  pulse: string
-  weightKg: string
-  tempC: string
-  bloodSugar: string
-}
+type VitalsForm = VitalsFormFields
 
 type FormErrors = Partial<
   Record<'visitType' | 'bp' | 'pulse' | 'weightKg' | 'tempC' | 'bloodSugar', string>
 >
-
-const EMPTY_VITALS: VitalsForm = {
-  bp: '',
-  pulse: '',
-  weightKg: '',
-  tempC: '',
-  bloodSugar: '',
-}
 
 const BP_PATTERN = /^\d{2,3}\s*\/\s*\d{2,3}$/
 
@@ -56,6 +54,7 @@ function parseOptionalNumber(raw: string): number | null {
 export function AddToQueueModal({
   open,
   patient,
+  initialVitals = null,
   onClose,
   onConfirm,
   isSubmitting = false,
@@ -63,21 +62,62 @@ export function AddToQueueModal({
   const titleId = useId()
   const firstFieldRef = useRef<HTMLButtonElement>(null)
   const [visitType, setVisitType] = useState<VisitType>('WALK_IN')
-  const [vitals, setVitals] = useState<VitalsForm>(EMPTY_VITALS)
+  const [vitals, setVitals] = useState<VitalsForm>(EMPTY_VITALS_FORM)
   const [errors, setErrors] = useState<FormErrors>({})
+  const [prefilledFromPrevious, setPrefilledFromPrevious] = useState(false)
+  const prefillAppliedKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!open) {
+      prefillAppliedKeyRef.current = null
       return
     }
     setVisitType('WALK_IN')
-    setVitals(EMPTY_VITALS)
+    setVitals(EMPTY_VITALS_FORM)
+    setPrefilledFromPrevious(false)
     setErrors({})
     const frame = window.requestAnimationFrame(() => {
       firstFieldRef.current?.focus()
     })
     return () => window.cancelAnimationFrame(frame)
   }, [open, patient?.id])
+
+  useEffect(() => {
+    if (!open || !patient || !initialVitals) {
+      return
+    }
+    const key = [
+      patient.id,
+      initialVitals.bp,
+      initialVitals.pulse,
+      initialVitals.weightKg,
+      initialVitals.tempC,
+      initialVitals.bloodSugar,
+    ].join('|')
+    if (prefillAppliedKeyRef.current === key) {
+      return
+    }
+
+    let didApply = false
+    setVitals((prev) => {
+      const stillEmpty =
+        !prev.bp.trim() &&
+        !prev.pulse.trim() &&
+        !prev.weightKg.trim() &&
+        !prev.tempC.trim() &&
+        !prev.bloodSugar.trim()
+      // Apply on open, or when a fresh patient fetch arrives before the user types.
+      if (!stillEmpty && prefillAppliedKeyRef.current !== null) {
+        return prev
+      }
+      didApply = true
+      prefillAppliedKeyRef.current = key
+      return vitalsToFormFields(initialVitals)
+    })
+    if (didApply) {
+      setPrefilledFromPrevious(true)
+    }
+  }, [open, patient, initialVitals])
 
   useEffect(() => {
     if (!open) {
@@ -111,10 +151,13 @@ export function AddToQueueModal({
   const validate = (): AddToQueuePayload | null => {
     const nextErrors: FormErrors = {}
     const bp = vitals.bp.trim()
-    const bloodSugar = vitals.bloodSugar.trim()
     const pulse = parseOptionalNumber(vitals.pulse)
     const weightKg = parseOptionalNumber(vitals.weightKg)
     const tempC = parseOptionalNumber(vitals.tempC)
+    const bloodSugarError = validateBloodSugarValue(
+      vitals.bloodSugar,
+      vitals.bloodSugarUnit,
+    )
 
     if (bp && !BP_PATTERN.test(bp)) {
       nextErrors.bp = 'Use format like 120/80.'
@@ -137,6 +180,9 @@ export function AddToQueueModal({
     if (tempC !== null && (tempC < 30 || tempC > 45)) {
       nextErrors.tempC = 'Temperature should be between 30 and 45 °C.'
     }
+    if (bloodSugarError) {
+      nextErrors.bloodSugar = bloodSugarError
+    }
 
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
@@ -153,7 +199,10 @@ export function AddToQueueModal({
         pulse: pulse ?? 0,
         weightKg: weightKg ?? 0,
         tempC: tempC ?? 0,
-        bloodSugar,
+        bloodSugar: formatBloodSugar(
+          vitals.bloodSugar,
+          vitals.bloodSugarUnit,
+        ),
       },
     }
   }
@@ -291,7 +340,9 @@ export function AddToQueueModal({
                 Vitals intake
               </legend>
               <p className="text-sm text-muted">
-                Optional at reception — blank fields save as empty / zero.
+                {prefilledFromPrevious
+                  ? 'Prefilled from this patient’s last recorded vitals — adjust if needed.'
+                  : 'Optional at reception — blank fields save as empty / zero.'}
               </p>
 
               <div className="grid grid-cols-2 gap-3">
@@ -407,24 +458,25 @@ export function AddToQueueModal({
                   >
                     Blood sugar
                   </label>
-                  <input
+                  <BloodSugarInput
                     id="queue-sugar"
-                    name="bloodSugar"
                     value={vitals.bloodSugar}
-                    onChange={(event) =>
-                      setVitals((prev) => ({
-                        ...prev,
-                        bloodSugar: event.target.value,
-                      }))
+                    unit={vitals.bloodSugarUnit}
+                    onValueChange={(bloodSugar) =>
+                      setVitals((prev) => ({ ...prev, bloodSugar }))
                     }
-                    placeholder="110 mg/dL"
-                    className={fieldClass(Boolean(errors.bloodSugar))}
-                    aria-invalid={Boolean(errors.bloodSugar)}
+                    onUnitChange={(bloodSugarUnit) =>
+                      setVitals((prev) => ({ ...prev, bloodSugarUnit }))
+                    }
+                    hasError={Boolean(errors.bloodSugar)}
+                    disabled={isSubmitting}
                   />
                   {errors.bloodSugar ? (
                     <p className="mt-1 text-xs text-red-600">{errors.bloodSugar}</p>
                   ) : (
-                    <p className="mt-1 text-sm text-muted">e.g. 110 mg/dL</p>
+                    <p className="mt-1 text-sm text-muted">
+                      Choose mg/dL or mmol/L
+                    </p>
                   )}
                 </div>
               </div>

@@ -23,6 +23,7 @@ import {
 import {
   addToQueue,
   getClinicProfile,
+  getPatient,
   getTodayQueue,
   registerPatient,
   searchPatients,
@@ -43,6 +44,7 @@ import {
 } from '../utils/displayLabels'
 import { notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
+import { resolvePreviousVitals } from '../utils/vitals'
 
 const EMPTY_COUNTS: QueueStatusCounts = {
   WAITING: 0,
@@ -145,7 +147,10 @@ export function QueuePage({
     mutationFn: (payload: AddToQueuePayload) => addToQueue(TENANT_ID, payload),
     onSuccess: async (entry) => {
       setQueuePatient(null)
-      await invalidateQueue()
+      await Promise.all([
+        invalidateQueue(),
+        queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] }),
+      ])
       setStatus(
         `Added ${entry.patient.fullName} as ${entry.tokenNumber} (${visitTypeLabel(entry.visitType)}).`,
         'success',
@@ -224,7 +229,10 @@ export function QueuePage({
       tokenNumber: string
     }) => updateQueueVitals(TENANT_ID, queueEntryId, vitals),
     onSuccess: async (entry) => {
-      await invalidateQueue()
+      await Promise.all([
+        invalidateQueue(),
+        queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] }),
+      ])
       setVitalsEntry(null)
       setStatus(`Updated vitals for ${entry.tokenNumber}.`, 'success')
     },
@@ -286,6 +294,13 @@ export function QueuePage({
 
   const queueEntries = queueQuery.data ?? []
   const queueCounts = useMemo(() => countByStatus(queueEntries), [queueEntries])
+  const addToQueueInitialVitals = useMemo(
+    () =>
+      queuePatient
+        ? resolvePreviousVitals(queuePatient, queueEntries)
+        : null,
+    [queuePatient, queueEntries],
+  )
   const searchResults =
     debouncedQuery.length > 0 ? (searchQuery.data ?? []) : []
   const isSearchPending =
@@ -385,7 +400,19 @@ export function QueuePage({
             isSearching={isSearchPending}
             onQueryChange={setQuery}
             onSelectHistory={setHistoryPatient}
-            onAddToQueue={setQueuePatient}
+            onAddToQueue={(patient) => {
+              setQueuePatient(patient)
+              // Refresh visit history so prior vitals prefill reliably.
+              void getPatient(TENANT_ID, patient.id)
+                .then((fresh) => {
+                  setQueuePatient((current) =>
+                    current?.id === fresh.id ? fresh : current,
+                  )
+                })
+                .catch(() => {
+                  // Keep the search result patient if refresh fails.
+                })
+            }}
           />
         </div>
       </div>
@@ -400,6 +427,7 @@ export function QueuePage({
       <AddToQueueModal
         open={queuePatient !== null}
         patient={queuePatient}
+        initialVitals={addToQueueInitialVitals}
         onClose={() => setQueuePatient(null)}
         onConfirm={(payload) => {
           addToQueueMutation.mutate(payload)

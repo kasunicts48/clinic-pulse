@@ -806,8 +806,13 @@ export async function importDrugCatalog(
 export async function exportTenantData(
   tenantId: string,
   format: TenantExportFormat,
+  options?: { embed?: boolean },
 ): Promise<TenantExportFile> {
-  const path = `/governance/export?format=${encodeURIComponent(format)}`
+  const params = new URLSearchParams({ format })
+  if (options?.embed) {
+    params.set('embed', '1')
+  }
+  const path = `/governance/export?${params.toString()}`
   const buildExportInit = (config: ApiClinicConfig): RequestInit => ({
     headers: {
       Accept: '*/*',

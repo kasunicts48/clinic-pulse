@@ -204,17 +204,19 @@ function QueueBoardRow({
               {patient.allergies.map((allergy) => (
                 <span
                   key={`${entry.id}-allergy-${allergy}`}
-                  className="inline-flex max-w-full break-words rounded-lg border border-red-400 bg-red-50 px-2 py-1 text-sm font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100"
+                  className="inline-flex max-w-full items-center rounded-lg border border-red-400 bg-red-50 px-2 py-1 text-sm font-semibold whitespace-nowrap text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100"
+                  title={`Allergy: ${allergy}`}
                 >
-                  Allergy: {allergy}
+                  <span className="truncate">Allergy: {allergy}</span>
                 </span>
               ))}
               {patient.chronicConditions.map((condition) => (
                 <span
                   key={`${entry.id}-chronic-${condition}`}
-                  className="inline-flex max-w-full break-words rounded-lg border border-orange-400 bg-orange-50 px-2 py-1 text-sm font-medium text-orange-950 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
+                  className="inline-flex max-w-full items-center rounded-lg border border-orange-400 bg-orange-50 px-2 py-1 text-sm font-medium whitespace-nowrap text-orange-950 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
+                  title={condition}
                 >
-                  {condition}
+                  <span className="truncate">{condition}</span>
                 </span>
               ))}
             </div>

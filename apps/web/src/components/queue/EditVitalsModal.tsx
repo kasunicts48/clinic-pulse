@@ -7,6 +7,14 @@ import {
   type FormEvent,
 } from 'react'
 import type { QueueEntry, Vitals } from '../../types/clinic'
+import {
+  DEFAULT_BLOOD_SUGAR_UNIT,
+  formatBloodSugar,
+  parseBloodSugar,
+  validateBloodSugarValue,
+  type BloodSugarUnit,
+} from '../../utils/bloodSugar'
+import { BloodSugarInput } from '../ui/BloodSugarInput'
 
 export interface EditVitalsModalProps {
   open: boolean
@@ -22,6 +30,7 @@ type VitalsForm = {
   weightKg: string
   tempC: string
   bloodSugar: string
+  bloodSugarUnit: BloodSugarUnit
 }
 
 type FormErrors = Partial<
@@ -40,12 +49,14 @@ function parseOptionalNumber(raw: string): number | null {
 }
 
 function vitalsToForm(vitals: Vitals): VitalsForm {
+  const bloodSugar = parseBloodSugar(vitals.bloodSugar || '')
   return {
     bp: vitals.bp || '',
     pulse: vitals.pulse ? String(vitals.pulse) : '',
     weightKg: vitals.weightKg ? String(vitals.weightKg) : '',
     tempC: vitals.tempC ? String(vitals.tempC) : '',
-    bloodSugar: vitals.bloodSugar || '',
+    bloodSugar: bloodSugar.value,
+    bloodSugarUnit: bloodSugar.unit,
   }
 }
 
@@ -64,6 +75,7 @@ export function EditVitalsModal({
     weightKg: '',
     tempC: '',
     bloodSugar: '',
+    bloodSugarUnit: DEFAULT_BLOOD_SUGAR_UNIT,
   })
   const [errors, setErrors] = useState<FormErrors>({})
 
@@ -107,10 +119,13 @@ export function EditVitalsModal({
   const validate = (): Vitals | null => {
     const nextErrors: FormErrors = {}
     const bp = vitals.bp.trim()
-    const bloodSugar = vitals.bloodSugar.trim()
     const pulse = parseOptionalNumber(vitals.pulse)
     const weightKg = parseOptionalNumber(vitals.weightKg)
     const tempC = parseOptionalNumber(vitals.tempC)
+    const bloodSugarError = validateBloodSugarValue(
+      vitals.bloodSugar,
+      vitals.bloodSugarUnit,
+    )
 
     if (bp && !BP_PATTERN.test(bp)) {
       nextErrors.bp = 'Use format like 120/80.'
@@ -133,6 +148,9 @@ export function EditVitalsModal({
     if (tempC !== null && (tempC < 30 || tempC > 45)) {
       nextErrors.tempC = 'Temperature should be between 30 and 45 °C.'
     }
+    if (bloodSugarError) {
+      nextErrors.bloodSugar = bloodSugarError
+    }
 
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
@@ -144,7 +162,10 @@ export function EditVitalsModal({
       pulse: pulse ?? 0,
       weightKg: weightKg ?? 0,
       tempC: tempC ?? 0,
-      bloodSugar,
+      bloodSugar: formatBloodSugar(
+        vitals.bloodSugar,
+        vitals.bloodSugarUnit,
+      ),
     }
   }
 
@@ -326,23 +347,26 @@ export function EditVitalsModal({
                 >
                   Blood sugar
                 </label>
-                <input
+                <BloodSugarInput
                   id="edit-vitals-bs"
-                  name="bloodSugar"
                   value={vitals.bloodSugar}
-                  onChange={(event) =>
-                    setVitals((prev) => ({
-                      ...prev,
-                      bloodSugar: event.target.value,
-                    }))
+                  unit={vitals.bloodSugarUnit}
+                  onValueChange={(bloodSugar) =>
+                    setVitals((prev) => ({ ...prev, bloodSugar }))
                   }
-                  placeholder="e.g. 98 mg/dL or 5.4 mmol/L"
-                  className={fieldClass(Boolean(errors.bloodSugar))}
-                  aria-invalid={Boolean(errors.bloodSugar)}
+                  onUnitChange={(bloodSugarUnit) =>
+                    setVitals((prev) => ({ ...prev, bloodSugarUnit }))
+                  }
+                  hasError={Boolean(errors.bloodSugar)}
+                  disabled={isSubmitting}
                 />
                 {errors.bloodSugar ? (
                   <p className="mt-1 text-xs text-red-600">{errors.bloodSugar}</p>
-                ) : null}
+                ) : (
+                  <p className="mt-1 text-sm text-muted">
+                    Choose mg/dL or mmol/L
+                  </p>
+                )}
               </div>
             </div>
           </div>

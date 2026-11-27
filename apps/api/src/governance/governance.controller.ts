@@ -35,20 +35,30 @@ export class GovernanceController {
     @Res({ passthrough: true }) res: Response,
     @Req() req: Request,
     @Query('format') formatRaw?: string,
+    @Query('embed') embedRaw?: string,
     @Headers('x-tenant-id') tenantHeader?: string,
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
     const format = this.resolveFormat(formatRaw);
-    const file = await this.governanceService.exportTenantData(tenantId, format, {
-      userId: user.id,
-      role: user.role,
-      ipAddress: req.ip,
-    });
+    const embed =
+      embedRaw === '1' || embedRaw === 'true' || embedRaw === 'yes';
+    const file = await this.governanceService.exportTenantData(
+      tenantId,
+      format,
+      {
+        userId: user.id,
+        role: user.role,
+        ipAddress: req.ip,
+      },
+      { embed },
+    );
 
     res.setHeader('Content-Type', file.contentType);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${file.filename}"`,
+      embed
+        ? `inline; filename="${file.filename}"`
+        : `attachment; filename="${file.filename}"`,
     );
     return new StreamableFile(file.body);
   }

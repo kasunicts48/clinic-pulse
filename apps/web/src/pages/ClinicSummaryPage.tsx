@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { KpiCard } from '../components/layout/KpiCard'
+import { PdpaExportPreviewModal } from '../components/summary/PdpaExportPreviewModal'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../hooks/useConfirm'
 import {
@@ -63,6 +64,7 @@ export function ClinicSummaryPage() {
   const TENANT_ID = getActiveTenantId()
   const showDoctorUi = isDoctorLevelEffectiveRole(effectiveRole)
   const [period, setPeriod] = useState<ClinicSummaryPeriod>('DAILY')
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false)
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -83,13 +85,8 @@ export function ClinicSummaryPage() {
   const exportMutation = useMutation({
     mutationFn: (format: TenantExportFormat) =>
       exportTenantData(TENANT_ID, format),
-    onSuccess: async (file, format) => {
+    onSuccess: async (file) => {
       downloadTenantExport(file)
-      if (format === 'html') {
-        const url = URL.createObjectURL(file.blob)
-        window.open(url, '_blank', 'noopener,noreferrer')
-        setTimeout(() => URL.revokeObjectURL(url), 30_000)
-      }
       notify.success(
         `Exported ${file.filename} (PDPA ownership package). Audit log updated.`,
       )
@@ -103,6 +100,15 @@ export function ClinicSummaryPage() {
       )
     },
   })
+
+  const invalidateAudit = async () => {
+    notify.success(
+      'Downloaded PDF export (PDPA ownership package). Audit log updated.',
+    )
+    await queryClient.invalidateQueries({
+      queryKey: ['audit-logs', TENANT_ID],
+    })
+  }
 
   const summary = summaryQuery.data
 
@@ -201,36 +207,125 @@ export function ClinicSummaryPage() {
             />
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-3">
-            <section className="cp-card xl:col-span-2">
-              <div className="border-b border-border px-4 py-3">
-                <h2 className="cp-section-title">Top prescribed medicines</h2>
-                <p className="cp-section-sub">In-house items in this period</p>
-              </div>
-              {summary.topMedicines.length === 0 ? (
-                <p className="px-4 py-6 text-sm text-muted">
-                  No prescriptions in this period.
-                </p>
-              ) : (
-                <ol className="divide-y divide-border">
-                  {summary.topMedicines.map((med, index) => (
-                    <li
-                      key={med.medicineName}
-                      className="flex items-center justify-between px-4 py-3 text-sm"
-                    >
-                      <span className="font-medium text-ink">
-                        {index + 1}. {med.medicineName}
-                      </span>
-                      <span className="tabular-nums text-muted">
-                        {med.prescriptionCount} Rx
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
+          <div className="grid items-start gap-4 xl:grid-cols-3">
+            <div className="space-y-3.5 self-start xl:col-span-2">
+              <section className="cp-card">
+                <div className="border-b border-border px-4 py-3">
+                  <h2 className="cp-section-title">Top prescribed medicines</h2>
+                  <p className="cp-section-sub">In-house items in this period</p>
+                </div>
+                {summary.topMedicines.length === 0 ? (
+                  <p className="px-4 py-6 text-sm text-muted">
+                    No prescriptions in this period.
+                  </p>
+                ) : (
+                  <ol className="divide-y divide-border">
+                    {summary.topMedicines.map((med, index) => (
+                      <li
+                        key={med.medicineName}
+                        className="flex items-center justify-between px-4 py-3 text-sm"
+                      >
+                        <span className="font-medium text-ink">
+                          {index + 1}. {med.medicineName}
+                        </span>
+                        <span className="tabular-nums text-muted">
+                          {med.prescriptionCount} Rx
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
 
-            <div className="space-y-3.5 xl:col-span-1">
+              {showDoctorUi ? (
+                <section className="cp-card cp-card-pad">
+                  <h2 className="cp-section-title">
+                    PDPA data ownership export
+                  </h2>
+                  <p className="cp-section-sub mt-1.5">
+                    Clinic doctor / owner export of complete patient, visit,
+                    inventory, and billing records for retention compliance.
+                    Each export is recorded in the audit log.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      disabled={exportMutation.isPending}
+                      onClick={() => {
+                        void (async () => {
+                          const ok = await confirm({
+                            title: 'Export clinic data?',
+                            description:
+                              'Download a PDPA ownership package as CSV. This export is recorded in the audit log.',
+                            confirmLabel: 'Download CSV',
+                            tone: 'primary',
+                          })
+                          if (!ok) return
+                          exportMutation.mutate('csv')
+                        })()
+                      }}
+                      className="cp-btn"
+                    >
+                      Download CSV
+                    </button>
+                    <button
+                      type="button"
+                      disabled={exportMutation.isPending}
+                      onClick={() => setPdfPreviewOpen(true)}
+                      className="cp-btn"
+                    >
+                      Download PDF
+                    </button>
+                  </div>
+                  <div className="mt-4 border-t border-border pt-3">
+                    <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">
+                      Recent audit events
+                    </h3>
+                    {auditQuery.isLoading ? (
+                      <p className="mt-2 text-sm text-muted">
+                        Loading audit log…
+                      </p>
+                    ) : (auditQuery.data?.length ?? 0) === 0 ? (
+                      <p className="mt-2 text-sm text-muted">
+                        No audit events yet for this clinic.
+                      </p>
+                    ) : (
+                      <ul className="mt-2 space-y-1.5">
+                        {(auditQuery.data ?? []).map((entry) => (
+                          <li
+                            key={entry.id}
+                            className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink-secondary"
+                          >
+                            <span className="font-medium">
+                              {auditActionLabel(entry.action)}
+                            </span>
+                            <span className="text-muted">
+                              {' '}
+                              · {entityTypeLabel(entry.entityType)}
+                              {entry.entityId
+                                ? ` ${entry.entityId.slice(0, 8)}…`
+                                : ''}
+                              {entry.actorRole
+                                ? ` · ${userRoleLabel(entry.actorRole)}`
+                                : ''}
+                              {' · '}
+                              {new Date(entry.createdAt).toLocaleString()}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </section>
+              ) : (
+                <p className="cp-card px-3 py-2 text-xs text-muted">
+                  Data export and audit review are available to clinic doctors /
+                  owners only.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-3.5 self-start xl:col-span-1">
               <section className="cp-card">
                 <div className="border-b border-border px-4 py-3">
                   <h2 className="cp-section-title">Low-stock alerts</h2>
@@ -240,7 +335,7 @@ export function ClinicSummaryPage() {
                     No low-stock items.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-border">
+                  <ul className="max-h-72 divide-y divide-border overflow-y-auto">
                     {summary.lowStockAlerts.map((alert) => (
                       <li key={alert.id} className="px-4 py-3">
                         <p className="text-sm font-medium text-warning">
@@ -262,7 +357,7 @@ export function ClinicSummaryPage() {
                     No batches expiring within 90 days.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-border">
+                  <ul className="max-h-56 divide-y divide-border overflow-y-auto">
                     {summary.expiringSoonAlerts.map((alert) => (
                       <li key={alert.id} className="px-4 py-3">
                         <p className="text-sm font-medium text-danger">
@@ -279,86 +374,14 @@ export function ClinicSummaryPage() {
         </>
       ) : null}
 
-      {showDoctorUi ? (
-        <section className="cp-card cp-card-pad">
-          <h2 className="cp-section-title">PDPA data ownership export</h2>
-          <p className="cp-section-sub mt-1.5">
-            Clinic doctor / owner export of complete patient, visit, inventory,
-            and billing records for retention compliance. Each export is
-            recorded in the audit log.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2.5">
-            {(
-              [
-                ['csv', 'Download CSV'],
-                ['html', 'Printable HTML / PDF'],
-                ['pdf', 'Download PDF'],
-              ] as const
-            ).map(([format, label]) => (
-              <button
-                key={format}
-                type="button"
-                disabled={exportMutation.isPending}
-                onClick={() => {
-                  void (async () => {
-                    const ok = await confirm({
-                      title: 'Export clinic data?',
-                      description: `Download a PDPA ownership package as ${format.toUpperCase()}. This export is recorded in the audit log.`,
-                      confirmLabel: label,
-                      tone: 'primary',
-                    })
-                    if (!ok) return
-                    exportMutation.mutate(format)
-                  })()
-                }}
-                className="cp-btn"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-4 border-t border-border pt-3">
-            <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">
-              Recent audit events
-            </h3>
-            {auditQuery.isLoading ? (
-              <p className="mt-2 text-sm text-muted">Loading audit log…</p>
-            ) : (auditQuery.data?.length ?? 0) === 0 ? (
-              <p className="mt-2 text-sm text-muted">
-                No audit events yet for this clinic.
-              </p>
-            ) : (
-              <ul className="mt-2 space-y-1.5">
-                {(auditQuery.data ?? []).map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink-secondary"
-                  >
-                    <span className="font-medium">
-                      {auditActionLabel(entry.action)}
-                    </span>
-                    <span className="text-muted">
-                      {' '}
-                      · {entityTypeLabel(entry.entityType)}
-                      {entry.entityId ? ` ${entry.entityId.slice(0, 8)}…` : ''}
-                      {entry.actorRole
-                        ? ` · ${userRoleLabel(entry.actorRole)}`
-                        : ''}
-                      {' · '}
-                      {new Date(entry.createdAt).toLocaleString()}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
-      ) : (
-        <p className="cp-card px-3 py-2 text-xs text-muted">
-          Data export and audit review are available to clinic doctors / owners
-          only.
-        </p>
-      )}
+      <PdpaExportPreviewModal
+        open={pdfPreviewOpen}
+        tenantId={TENANT_ID}
+        onClose={() => setPdfPreviewOpen(false)}
+        onDownloaded={() => {
+          void invalidateAudit()
+        }}
+      />
     </div>
   )
 }

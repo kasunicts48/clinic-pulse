@@ -4,8 +4,8 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   buildCombinedCsv,
+  buildExportPdf,
   buildPrintableHtml,
-  buildSimplePdf,
   toCsv,
 } from './governance.export';
 
@@ -22,6 +22,7 @@ export class GovernanceService {
     tenantId: string,
     format: ExportFormat,
     actor: { userId?: string; role?: UserRole; ipAddress?: string },
+    options?: { embed?: boolean },
   ) {
     const tenant = await this.prisma.tenant.findFirst({
       where: { id: tenantId },
@@ -288,6 +289,7 @@ export class GovernanceService {
         tenantId,
         generatedAt,
         sections: htmlSections,
+        showChrome: !options?.embed,
       });
       return {
         filename: `clinicpulse-export-${stamp}.html`,
@@ -296,38 +298,16 @@ export class GovernanceService {
       };
     }
 
-    const pdfLines = [
-      `ClinicPulse PDPA export — ${tenant.name}`,
-      `tenant_id: ${tenantId}`,
-      `generated: ${generatedAt}`,
-      '',
-      `Patients: ${patients.length}`,
-      `Visits: ${visits.length}`,
-      `Inventory items: ${inventory.length}`,
-      `Bills: ${bills.length}`,
-      '',
-      ...patientRows
-        .slice(0, 40)
-        .map(
-          (p) =>
-            `P ${p.clinicPatientCode} ${p.fullName} ${p.phone}`.slice(0, 90),
-        ),
-      '',
-      ...billRows
-        .slice(0, 40)
-        .map(
-          (b) =>
-            `B ${b.createdAt.slice(0, 10)} ${b.totalAmount} ${b.paymentStatus}`.slice(
-              0,
-              90,
-            ),
-        ),
-    ];
-
+    // Direct .pdf download (no browser print dialog).
     return {
       filename: `clinicpulse-export-${stamp}.pdf`,
       contentType: 'application/pdf',
-      body: buildSimplePdf(pdfLines),
+      body: buildExportPdf({
+        clinicName: tenant.name,
+        tenantId,
+        generatedAt,
+        sections: htmlSections,
+      }),
     };
   }
 

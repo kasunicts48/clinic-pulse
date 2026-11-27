@@ -89,27 +89,45 @@ export class QueueService {
     }
 
     const tokenNumber = await this.nextTokenNumber(tenantId, today);
-    const vitals = this.toJsonVitals(dto.vitals ?? emptyVitals());
+    const vitalsDto = dto.vitals ?? emptyVitals();
+    const vitals = this.toJsonVitals(vitalsDto);
 
-    const entry = await this.prisma.queueEntry.create({
-      data: {
-        tenantId,
-        patientId: patient.id,
-        queueDate: today,
-        tokenNumber,
-        visitType: dto.visitType,
-        status: 'WAITING',
-        vitals,
-      },
-      include: {
-        patient: {
-          include: {
-            visitRecords: {
-              orderBy: { visitDate: 'desc' },
+    const entry = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.queueEntry.create({
+        data: {
+          tenantId,
+          patientId: patient.id,
+          queueDate: today,
+          tokenNumber,
+          visitType: dto.visitType,
+          status: 'WAITING',
+          vitals,
+        },
+      });
+
+      // Persist intake vitals onto the patient visit record immediately.
+      if (this.hasRecordedVitals(vitalsDto)) {
+        await this.upsertVisitVitals(tx, {
+          tenantId,
+          patientId: patient.id,
+          queueEntryId: created.id,
+          visitDate: today,
+          vitals,
+        });
+      }
+
+      return tx.queueEntry.findFirstOrThrow({
+        where: { id: created.id, tenantId },
+        include: {
+          patient: {
+            include: {
+              visitRecords: {
+                orderBy: { visitDate: 'desc' },
+              },
             },
           },
         },
-      },
+      });
     });
 
     return mapQueueEntry(entry);
@@ -191,21 +209,103 @@ export class QueueService {
     queueEntryId: string,
     vitals: VitalsDto,
   ) {
-    await this.findQueueEntryOrThrow(tenantId, queueEntryId);
-    const updated = await this.prisma.queueEntry.update({
-      where: { id: queueEntryId },
-      data: { vitals: this.toJsonVitals(vitals) },
-      include: {
-        patient: {
-          include: {
-            visitRecords: {
-              orderBy: { visitDate: 'desc' },
+    const entry = await this.findQueueEntryOrThrow(tenantId, queueEntryId);
+    const vitalsJson = this.toJsonVitals(vitals);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.queueEntry.update({
+        where: { id: queueEntryId },
+        data: { vitals: vitalsJson },
+      });
+
+      // Keep the patient visit vitals record in sync as soon as intake saves.
+      if (this.hasRecordedVitals(vitals)) {
+        await this.upsertVisitVitals(tx, {
+          tenantId,
+          patientId: entry.patientId,
+          queueEntryId: entry.id,
+          visitDate: entry.queueDate,
+          vitals: vitalsJson,
+        });
+      } else {
+        const existingVisit = await tx.visitRecord.findFirst({
+          where: { tenantId, queueEntryId: entry.id },
+          select: { id: true },
+        });
+        if (existingVisit) {
+          await tx.visitRecord.update({
+            where: { id: existingVisit.id },
+            data: { vitals: vitalsJson },
+          });
+        }
+      }
+
+      return tx.queueEntry.findFirstOrThrow({
+        where: { id: queueEntryId, tenantId },
+        include: {
+          patient: {
+            include: {
+              visitRecords: {
+                orderBy: { visitDate: 'desc' },
+              },
             },
           },
         },
+      });
+    });
+
+    return mapQueueEntry(updated);
+  }
+
+  private hasRecordedVitals(vitals: VitalsDto): boolean {
+    return (
+      Boolean(vitals.bp?.trim()) ||
+      vitals.pulse > 0 ||
+      vitals.weightKg > 0 ||
+      vitals.tempC > 0 ||
+      Boolean(vitals.bloodSugar?.trim())
+    );
+  }
+
+  private async upsertVisitVitals(
+    tx: Prisma.TransactionClient,
+    input: {
+      tenantId: string;
+      patientId: string;
+      queueEntryId: string;
+      visitDate: Date;
+      vitals: Prisma.InputJsonObject;
+    },
+  ) {
+    const existing = await tx.visitRecord.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        queueEntryId: input.queueEntryId,
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      await tx.visitRecord.update({
+        where: { id: existing.id },
+        data: { vitals: input.vitals },
+      });
+      return;
+    }
+
+    await tx.visitRecord.create({
+      data: {
+        tenantId: input.tenantId,
+        patientId: input.patientId,
+        queueEntryId: input.queueEntryId,
+        visitDate: input.visitDate,
+        chiefComplaint: '',
+        diagnosis: '',
+        clinicalNotes: '',
+        vitals: input.vitals,
+        prescriptionsSummary: [],
       },
     });
-    return mapQueueEntry(updated);
   }
 
   private toJsonVitals(vitals: VitalsDto): Prisma.InputJsonObject {
@@ -221,7 +321,7 @@ export class QueueService {
   private async findQueueEntryOrThrow(tenantId: string, queueEntryId: string) {
     const entry = await this.prisma.queueEntry.findFirst({
       where: { id: queueEntryId, tenantId },
-      select: { id: true, queueDate: true, status: true },
+      select: { id: true, patientId: true, queueDate: true, status: true },
     });
     if (!entry) {
       throw new NotFoundException(

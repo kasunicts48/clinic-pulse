@@ -150,7 +150,7 @@ export function PatientSearchPanel({
           {results.map((patient) => (
             <li key={patient.id} className="px-4 py-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 space-y-1.5">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <p className="truncate text-base font-semibold text-ink">
                       {patient.fullName}
@@ -176,31 +176,6 @@ export function PatientSearchPanel({
                   <p className="truncate text-xs text-muted">
                     {patient.address}
                   </p>
-
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {patient.allergies.map((allergy) => (
-                      <span
-                        key={`allergy-${patient.id}-${allergy}`}
-                        className="inline-flex rounded border border-red-300 bg-red-50 px-2 py-1 text-sm font-semibold text-red-800"
-                      >
-                        Allergy: {allergy}
-                      </span>
-                    ))}
-                    {patient.chronicConditions.map((condition) => (
-                      <span
-                        key={`chronic-${patient.id}-${condition}`}
-                        className="inline-flex rounded border border-orange-300 bg-orange-50 px-2 py-1 text-sm font-medium text-orange-900"
-                      >
-                        {condition}
-                      </span>
-                    ))}
-                    {patient.allergies.length === 0 &&
-                    patient.chronicConditions.length === 0 ? (
-                      <span className="text-sm text-muted">
-                        No allergies or chronic conditions on file
-                      </span>
-                    ) : null}
-                  </div>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
@@ -221,6 +196,33 @@ export function PatientSearchPanel({
                     Add to Queue
                   </button>
                 </div>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {patient.allergies.map((allergy) => (
+                  <span
+                    key={`allergy-${patient.id}-${allergy}`}
+                    className="inline-flex max-w-full items-center rounded border border-red-300 bg-red-50 px-2 py-1 text-sm font-semibold whitespace-nowrap text-red-800"
+                    title={`Allergy: ${allergy}`}
+                  >
+                    <span className="truncate">Allergy: {allergy}</span>
+                  </span>
+                ))}
+                {patient.chronicConditions.map((condition) => (
+                  <span
+                    key={`chronic-${patient.id}-${condition}`}
+                    className="inline-flex max-w-full items-center rounded border border-orange-300 bg-orange-50 px-2 py-1 text-sm font-medium whitespace-nowrap text-orange-900"
+                    title={condition}
+                  >
+                    <span className="truncate">{condition}</span>
+                  </span>
+                ))}
+                {patient.allergies.length === 0 &&
+                patient.chronicConditions.length === 0 ? (
+                  <span className="text-sm text-muted">
+                    No allergies or chronic conditions on file
+                  </span>
+                ) : null}
               </div>
             </li>
           ))}
