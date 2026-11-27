@@ -16,9 +16,6 @@ import type {
   InventoryUnit,
   TenantDirectoryEntry,
 } from '../types/clinic'
-import {
-  subscriptionStatusLabel,
-} from '../utils/displayLabels'
 import { notify } from '../utils/notify'
 import {
   isApiForbidden,
@@ -98,10 +95,15 @@ export function SuperAdminPage() {
     [tenants, importTenantId],
   )
 
-  const run = async (label: string, action: () => Promise<unknown>) => {
+  const run = async (
+    toastCopy: { title: string; description?: string },
+    action: () => Promise<unknown>,
+  ) => {
     try {
       await action()
-      notify.success(label)
+      notify.success(toastCopy.title, {
+        description: toastCopy.description,
+      })
     } catch (err) {
       notify.error(
         toUserFacingMessage(err, "Couldn't complete that admin action."),
@@ -116,12 +118,12 @@ export function SuperAdminPage() {
       confirmLabel?: string
       tone?: 'danger' | 'primary'
     },
-    label: string,
+    toastCopy: { title: string; description?: string },
     action: () => Promise<unknown>,
   ) => {
     const ok = await confirm(options)
     if (!ok) return
-    await run(label, action)
+    await run(toastCopy, action)
   }
 
   if (forbidden) {
@@ -173,10 +175,8 @@ export function SuperAdminPage() {
                 <tr>
                   <th className="px-2 py-2 font-medium">Clinic</th>
                   <th className="px-2 py-2 font-medium">Status</th>
-                  <th className="px-2 py-2 font-medium">Subscription</th>
+                  <th className="px-2 py-2 font-medium">Plan</th>
                   <th className="px-2 py-2 font-medium">Expiry</th>
-                  <th className="px-2 py-2 font-medium">Patients</th>
-                  <th className="px-2 py-2 font-medium">Visits</th>
                   <th className="px-2 py-2 font-medium">Actions</th>
                 </tr>
               </thead>
@@ -184,7 +184,7 @@ export function SuperAdminPage() {
                 {tenants.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={5}
                       className="px-2 py-4 text-muted"
                     >
                       {tenantsQuery.isLoading
@@ -220,20 +220,12 @@ export function SuperAdminPage() {
                           )}
                         </td>
                         <td className="px-2 py-2">
-                          {tenant.subscription
-                            ? `${subscriptionStatusLabel(status)} · ${tenant.subscription.planName}`
-                            : '—'}
+                          {tenant.subscription?.planName ?? '—'}
                         </td>
                         <td className="px-2 py-2">
                           {formatDate(
                             tenant.subscription?.currentPeriodEnd,
                           )}
-                        </td>
-                        <td className="px-2 py-2">
-                          {tenant.aggregates.patientCount}
-                        </td>
-                        <td className="px-2 py-2">
-                          {tenant.aggregates.visitCount}
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex flex-wrap items-center gap-1">
@@ -269,7 +261,10 @@ export function SuperAdminPage() {
                                     confirmLabel: 'Extend trial',
                                     tone: 'primary',
                                   },
-                                  'Trial extended',
+                                  {
+                                    title: 'Trial extended',
+                                    description: `${tenant.clinicName} trial was extended by ${days} day(s).`,
+                                  },
                                   () =>
                                     mutations.extendTrial.mutateAsync({
                                       tenantId: tenant.tenant_id,
@@ -292,7 +287,10 @@ export function SuperAdminPage() {
                                       confirmLabel: 'Activate',
                                       tone: 'primary',
                                     },
-                                    'Subscription activated',
+                                    {
+                                      title: 'Subscription unsuspended',
+                                      description: `${tenant.clinicName} can create and update clinical records again.`,
+                                    },
                                     () =>
                                       mutations.activateTenant.mutateAsync(
                                         tenant.tenant_id,
@@ -314,7 +312,10 @@ export function SuperAdminPage() {
                                       confirmLabel: 'Suspend',
                                       tone: 'danger',
                                     },
-                                    'Subscription suspended',
+                                    {
+                                      title: 'Subscription suspended',
+                                      description: `${tenant.clinicName} writes are blocked. Staff can still sign in to read and export data.`,
+                                    },
                                     () =>
                                       mutations.suspendTenant.mutateAsync(
                                         tenant.tenant_id,
@@ -337,7 +338,10 @@ export function SuperAdminPage() {
                                       confirmLabel: 'Deactivate',
                                       tone: 'danger',
                                     },
-                                    'Clinic deactivated',
+                                    {
+                                      title: 'Clinic deactivated',
+                                      description: `${tenant.clinicName} is offline. Staff cannot sign in until you reactivate it.`,
+                                    },
                                     () =>
                                       mutations.deactivateTenant.mutateAsync(
                                         tenant.tenant_id,
@@ -359,7 +363,10 @@ export function SuperAdminPage() {
                                       confirmLabel: 'Reactivate',
                                       tone: 'primary',
                                     },
-                                    'Clinic reactivated',
+                                    {
+                                      title: 'Clinic reactivated',
+                                      description: `${tenant.clinicName} staff can sign in again.`,
+                                    },
                                     () =>
                                       mutations.reactivateTenant.mutateAsync(
                                         tenant.tenant_id,
@@ -386,10 +393,16 @@ export function SuperAdminPage() {
           isSubmitting={mutations.createTenant.isPending}
           onClose={() => setCreateTenantOpen(false)}
           onSubmit={(input) => {
-            void run('Clinic created', async () => {
-              await mutations.createTenant.mutateAsync(input)
-              setCreateTenantOpen(false)
-            })
+            void run(
+              {
+                title: 'Clinic created',
+                description: `${input.clinicName} is ready. Doctor login: ${input.email} (trial subscription started).`,
+              },
+              async () => {
+                await mutations.createTenant.mutateAsync(input)
+                setCreateTenantOpen(false)
+              },
+            )
           }}
         />
         <EditTenantModal
@@ -403,19 +416,28 @@ export function SuperAdminPage() {
           onClose={() => setEditTenant(null)}
           onSubmit={(payload) => {
             if (!editTenant) return
-            void run('Clinic updated', async () => {
-              await mutations.updateTenant.mutateAsync({
-                tenantId: editTenant.tenant_id,
-                input: payload.profile,
-              })
-              if (payload.planChanged && payload.planId) {
-                await mutations.assignTenantPlan.mutateAsync({
+            const planName = plans.find((p) => p.id === payload.planId)?.name
+            void run(
+              {
+                title: 'Clinic updated',
+                description: payload.planChanged
+                  ? `${editTenant.clinicName} profile saved${planName ? ` and plan set to ${planName}` : ''}. Billing period was reset for the new plan.`
+                  : `${editTenant.clinicName} profile details were saved.`,
+              },
+              async () => {
+                await mutations.updateTenant.mutateAsync({
                   tenantId: editTenant.tenant_id,
-                  planId: payload.planId,
+                  input: payload.profile,
                 })
-              }
-              setEditTenant(null)
-            })
+                if (payload.planChanged && payload.planId) {
+                  await mutations.assignTenantPlan.mutateAsync({
+                    tenantId: editTenant.tenant_id,
+                    planId: payload.planId,
+                  })
+                }
+                setEditTenant(null)
+              },
+            )
           }}
         />
 
@@ -506,16 +528,22 @@ export function SuperAdminPage() {
                       className="cp-btn-primary"
                       onClick={() => {
                         const seats = Number(seatsDraft)
-                        void run(`Updated ${plan.name}`, () =>
-                          mutations.updatePlan.mutateAsync({
-                            planId: plan.id,
-                            input: {
-                              priceMonthly: Number(draft),
-                              maxAssistantAccounts: Number.isFinite(seats)
-                                ? Math.max(0, seats)
-                                : 0,
-                            },
-                          }),
+                        const seatCount = Number.isFinite(seats)
+                          ? Math.max(0, seats)
+                          : 0
+                        void run(
+                          {
+                            title: `${plan.name} plan updated`,
+                            description: `Price set to ${draft} ${plan.currency}; assistant seats set to ${seatCount}.`,
+                          },
+                          () =>
+                            mutations.updatePlan.mutateAsync({
+                              planId: plan.id,
+                              input: {
+                                priceMonthly: Number(draft),
+                                maxAssistantAccounts: seatCount,
+                              },
+                            }),
                         )
                       }}
                     >
@@ -540,7 +568,14 @@ export function SuperAdminPage() {
                               : 'Activate',
                             tone: plan.isActive ? 'danger' : 'primary',
                           },
-                          `${plan.isActive ? 'Deactivated' : 'Activated'} ${plan.name}`,
+                          {
+                            title: plan.isActive
+                              ? `${plan.name} deactivated`
+                              : `${plan.name} activated`,
+                            description: plan.isActive
+                              ? 'This plan is hidden from new clinic assignments.'
+                              : 'This plan is available for new clinic assignments.',
+                          },
                           () =>
                             mutations.updatePlan.mutateAsync({
                               planId: plan.id,
@@ -589,7 +624,10 @@ export function SuperAdminPage() {
                             confirmLabel: 'Approve',
                             tone: 'primary',
                           },
-                          'Transfer approved',
+                          {
+                            title: 'Bank transfer approved',
+                            description: `${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}) credited for clinic ${payment.tenant_id}.`,
+                          },
                           () =>
                             mutations.reviewTransfer.mutateAsync({
                               paymentId: payment.id,
@@ -611,7 +649,10 @@ export function SuperAdminPage() {
                             confirmLabel: 'Reject',
                             tone: 'danger',
                           },
-                          'Transfer rejected',
+                          {
+                            title: 'Bank transfer rejected',
+                            description: `${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}) was not credited.`,
+                          },
                           () =>
                             mutations.reviewTransfer.mutateAsync({
                               paymentId: payment.id,
@@ -677,7 +718,10 @@ export function SuperAdminPage() {
                     confirmLabel: 'Import',
                     tone: 'primary',
                   },
-                  `Imported ${selectedCatalogIds.length} catalog item(s) into ${selectedTenant?.clinicName ?? importTenantId}`,
+                  {
+                    title: 'Catalog import finished',
+                    description: `${selectedCatalogIds.length} drug(s) were imported into ${selectedTenant?.clinicName ?? importTenantId} as zero-stock inventory items.`,
+                  },
                   () =>
                     mutations.importCatalog.mutateAsync({
                       tenantId: importTenantId,
@@ -761,7 +805,10 @@ export function SuperAdminPage() {
                                   confirmLabel: 'Deactivate',
                                   tone: 'danger',
                                 },
-                                `Deactivated ${item.brandName}`,
+                                {
+                                  title: 'Catalog drug deactivated',
+                                  description: `${item.brandName} (${item.genericName}) will not appear in new clinic imports.`,
+                                },
                                 () =>
                                   mutations.deactivateCatalogItem.mutateAsync(
                                     item.id,
@@ -783,7 +830,10 @@ export function SuperAdminPage() {
                                   confirmLabel: 'Reactivate',
                                   tone: 'primary',
                                 },
-                                `Reactivated ${item.brandName}`,
+                                {
+                                  title: 'Catalog drug reactivated',
+                                  description: `${item.brandName} is available for clinic imports again.`,
+                                },
                                 () =>
                                   mutations.updateCatalogItem.mutateAsync({
                                     id: item.id,
@@ -807,10 +857,16 @@ export function SuperAdminPage() {
             className="mt-4 grid gap-2 rounded border border-border bg-canvas p-3 sm:grid-cols-3"
             onSubmit={(event) => {
               event.preventDefault()
-              void run(`Added ${newDrug.brandName} to catalog`, async () => {
-                await mutations.createCatalogItem.mutateAsync(newDrug)
-                setNewDrug(EMPTY_DRUG)
-              })
+              void run(
+                {
+                  title: 'Catalog medicine added',
+                  description: `${newDrug.brandName} (${newDrug.genericName} ${newDrug.strength}) is available for clinic imports.`,
+                },
+                async () => {
+                  await mutations.createCatalogItem.mutateAsync(newDrug)
+                  setNewDrug(EMPTY_DRUG)
+                },
+              )
             }}
           >
             <h3 className="sm:col-span-3 text-base font-semibold text-ink">

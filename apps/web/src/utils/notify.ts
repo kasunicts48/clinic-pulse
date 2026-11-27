@@ -1,7 +1,7 @@
 import { toast, type ExternalToast } from 'sonner'
 
 /** Default auto-dismiss for routine success / info. */
-export const NOTIFY_AUTO_MS = 3500
+export const NOTIFY_AUTO_MS = 5500
 
 /** Longer window when an action (e.g. Undo) is present. */
 export const NOTIFY_ACTION_MS = 7000
@@ -61,14 +61,15 @@ export const notify = {
 export function notifyStatus(
   message: string,
   tone: NotifyTone = 'neutral',
+  description?: string,
 ): void {
   if (tone === 'error') {
-    notify.error(message)
+    notify.error(message, description ? { description } : undefined)
     return
   }
   if (tone === 'success') {
-    notify.success(message)
+    notify.success(message, description ? { description } : undefined)
     return
   }
-  notify.message(message)
+  notify.message(message, description ? { description } : undefined)
 }

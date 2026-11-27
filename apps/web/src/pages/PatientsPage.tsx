@@ -132,8 +132,9 @@ export function PatientsPage() {
         queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
       ])
       setStatus(
-        `Added ${entry.patient.fullName} as ${entry.tokenNumber}.`,
+        'Added to today’s queue',
         'success',
+        `${entry.patient.fullName} is waiting as ${entry.tokenNumber}.`,
       )
     },
     onError: (error: unknown) => {
@@ -159,7 +160,11 @@ export function PatientsPage() {
         }),
         queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
       ])
-      setStatus(`Updated ${patient.fullName}.`, 'success')
+      setStatus(
+        'Patient updated',
+        'success',
+        `Saved profile changes for ${patient.fullName}.`,
+      )
     },
     onError: (error: unknown) => {
       setEditError(toUserFacingMessage(error, "Couldn't update the patient."))

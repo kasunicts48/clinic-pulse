@@ -176,8 +176,9 @@ export function QueuePage({
     onSuccess: async (entry) => {
       await invalidateQueue()
       setStatus(
-        `${entry.tokenNumber} → ${queueStatusLabel(entry.status)}.`,
+        'Queue status updated',
         'success',
+        `${entry.tokenNumber} is now ${queueStatusLabel(entry.status)}.`,
       )
     },
     onError: (error: unknown) => {
@@ -234,7 +235,11 @@ export function QueuePage({
         queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] }),
       ])
       setVitalsEntry(null)
-      setStatus(`Updated vitals for ${entry.tokenNumber}.`, 'success')
+      setStatus(
+        'Vitals saved',
+        'success',
+        `Intake vitals for ${entry.tokenNumber} were updated and recorded on the visit.`,
+      )
     },
     onError: (error: unknown) => {
       setStatus(

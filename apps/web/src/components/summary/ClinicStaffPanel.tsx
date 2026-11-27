@@ -48,9 +48,9 @@ export function ClinicStaffPanel({
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', tenantId],
       })
-      notify.success(
-        `Created assistant ${member.fullName} (${member.email}).`,
-      )
+      notify.success('Assistant account created', {
+        description: `${member.fullName} can sign in with ${member.email}.`,
+      })
     },
     onError: (error: unknown) => {
       notify.error(
@@ -67,7 +67,9 @@ export function ClinicStaffPanel({
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', tenantId],
       })
-      notify.success(`Deactivated ${member.fullName}.`)
+      notify.success('Assistant deactivated', {
+        description: `${member.fullName} can no longer sign in until reactivated.`,
+      })
     },
     onError: (error: unknown) => {
       notify.error(
@@ -83,7 +85,9 @@ export function ClinicStaffPanel({
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', tenantId],
       })
-      notify.success(`Activated ${member.fullName}.`)
+      notify.success('Assistant activated', {
+        description: `${member.fullName} can sign in again.`,
+      })
     },
     onError: (error: unknown) => {
       notify.error(
@@ -104,8 +108,13 @@ export function ClinicStaffPanel({
       await queryClient.invalidateQueries({ queryKey: staffQueryKey })
       notify.success(
         member.restrictRevenue
-          ? `Revenue hidden for ${member.fullName}.`
-          : `Revenue visible for ${member.fullName}.`,
+          ? 'Revenue visibility restricted'
+          : 'Revenue visibility enabled',
+        {
+          description: member.restrictRevenue
+            ? `${member.fullName} can no longer see clinic revenue totals.`
+            : `${member.fullName} can see clinic revenue totals.`,
+        },
       )
     },
     onError: (error: unknown) => {

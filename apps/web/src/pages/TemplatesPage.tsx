@@ -118,8 +118,9 @@ export function TemplatesPage() {
     onSuccess: async (template) => {
       await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
       setStatus(
-        `Created quick prescription “${template.name}” (${template.items.length} medicines).`,
+        'Quick prescription created',
         'success',
+        `“${template.name}” saved with ${template.items.length} medicine(s).`,
       )
       resetEditor()
     },
@@ -145,7 +146,11 @@ export function TemplatesPage() {
     },
     onSuccess: async (template) => {
       await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
-      setStatus(`Updated quick prescription “${template.name}”.`, 'success')
+      setStatus(
+        'Quick prescription updated',
+        'success',
+        `Saved changes to “${template.name}”.`,
+      )
       resetEditor()
     },
     onError: (error: unknown) => {
@@ -157,11 +162,19 @@ export function TemplatesPage() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (templateId: string) =>
-      deletePrescriptionTemplate(TENANT_ID, templateId),
-    onSuccess: async () => {
+    mutationFn: ({
+      templateId,
+    }: {
+      templateId: string
+      templateName: string
+    }) => deletePrescriptionTemplate(TENANT_ID, templateId),
+    onSuccess: async (_data, variables) => {
       await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
-      setStatus('Quick prescription deleted.', 'success')
+      setStatus(
+        'Quick prescription deleted',
+        'success',
+        `Removed “${variables.templateName}” from this clinic’s templates.`,
+      )
       resetEditor()
     },
     onError: (error: unknown) => {
@@ -306,7 +319,10 @@ export function TemplatesPage() {
                             tone: 'danger',
                           })
                           if (!ok) return
-                          deleteMutation.mutate(editingId)
+                          deleteMutation.mutate({
+                            templateId: editingId,
+                            templateName: label,
+                          })
                         })()
                       }}
                     >
