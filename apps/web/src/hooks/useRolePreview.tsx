@@ -28,7 +28,7 @@ type RolePreviewContextValue = {
    * Never grant Doctor privileges when the real session is CLINIC_ASSISTANT.
    */
   effectiveRole: UserRole | null
-  /** True only for real CLINIC_DOCTOR / SUPER_ADMIN accounts. */
+  /** True only for real CLINIC_DOCTOR accounts (not platform SUPER_ADMIN). */
   canPreviewRoles: boolean
   /** True when a preview differs from the session role for clinic UX. */
   isPreviewing: boolean
@@ -39,7 +39,7 @@ type RolePreviewContextValue = {
 const RolePreviewContext = createContext<RolePreviewContextValue | null>(null)
 
 function canUseRolePreview(role: UserRole | null | undefined): boolean {
-  return role === 'CLINIC_DOCTOR' || role === 'SUPER_ADMIN'
+  return role === 'CLINIC_DOCTOR'
 }
 
 function parseStoredPreview(raw: string | null): RolePreview | null {

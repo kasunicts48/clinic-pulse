@@ -8,7 +8,7 @@ import { userRoleLabel } from '../../utils/displayLabels'
 
 /**
  * Doctor ↔ Assistant UI preview control.
- * Visible only for real CLINIC_DOCTOR / SUPER_ADMIN; does not alter JWT auth.
+ * Visible only for real CLINIC_DOCTOR sessions; does not alter JWT auth.
  */
 export function RolePreviewSwitcher() {
   const {
