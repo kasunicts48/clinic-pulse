@@ -333,7 +333,16 @@ export class AdminService implements OnModuleInit {
     return mapPlan(updated);
   }
 
+  /**
+   * Adjust trial length. Positive `days` extends; negative reduces.
+   * Reduced end is clamped to now so the period cannot end in the past.
+   */
   async extendTrial(tenantId: string, days: number) {
+    if (!Number.isInteger(days) || days === 0) {
+      throw new BadRequestException(
+        'days must be a non-zero integer between -365 and 365',
+      );
+    }
     await this.requireTenant(tenantId);
     const subscription = await this.subscriptionsService.refreshLifecycle(
       tenantId,
@@ -346,7 +355,10 @@ export class AdminService implements OnModuleInit {
         : subscription.currentPeriodEnd > now
           ? subscription.currentPeriodEnd
           : now;
-    const nextEnd = new Date(baseEnd.getTime() + days * 24 * 60 * 60 * 1000);
+    let nextEnd = new Date(baseEnd.getTime() + days * 24 * 60 * 60 * 1000);
+    if (nextEnd.getTime() < now.getTime()) {
+      nextEnd = now;
+    }
 
     const updated = await this.prisma.subscription.update({
       where: { id: subscription.id },

@@ -17,8 +17,11 @@ export interface EditTenantModalProps {
   tenant: TenantDirectoryEntry | null
   plans: SubscriptionPlan[]
   isSubmitting?: boolean
+  isAdjustingTrial?: boolean
   onClose: () => void
   onSubmit: (payload: EditTenantSubmitPayload) => void
+  /** Positive days extend; negative days reduce. */
+  onAdjustTrial: (days: number) => void
 }
 
 type FormState = {
@@ -36,8 +39,10 @@ export function EditTenantModal({
   tenant,
   plans,
   isSubmitting = false,
+  isAdjustingTrial = false,
   onClose,
   onSubmit,
+  onAdjustTrial,
 }: EditTenantModalProps) {
   const titleId = useId()
   const [form, setForm] = useState<FormState>({
@@ -50,6 +55,7 @@ export function EditTenantModal({
     planId: '',
   })
   const [error, setError] = useState<string | null>(null)
+  const [trialDays, setTrialDays] = useState('14')
 
   useEffect(() => {
     if (!open || !tenant) return
@@ -62,8 +68,9 @@ export function EditTenantModal({
       restrictAssistantRevenue: tenant.restrictAssistantRevenue ?? true,
       planId: tenant.subscription?.planId ?? '',
     })
+    setTrialDays('14')
     setError(null)
-  }, [open, tenant])
+  }, [open, tenant?.tenant_id])
 
   if (!open || !tenant) return null
 
@@ -270,6 +277,70 @@ export function EditTenantModal({
                 Changing plan activates it and resets the current billing
                 period (trial or 30 days).
               </p>
+            </div>
+
+            <div className="border-t border-border pt-3">
+              <p className="mb-1 text-sm font-medium text-ink-secondary">
+                Adjust trial
+              </p>
+              <p className="mb-2 text-xs text-muted">
+                Current expiry:{' '}
+                {tenant.subscription?.currentPeriodEnd
+                  ? new Date(
+                      tenant.subscription.currentPeriodEnd,
+                    ).toLocaleDateString()
+                  : '—'}
+                {tenant.subscription?.trialEndsAt
+                  ? ` · trial ends ${new Date(tenant.subscription.trialEndsAt).toLocaleDateString()}`
+                  : ''}
+              </p>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="block min-w-[6rem] flex-1 text-sm">
+                  <span className="mb-1 block text-xs text-muted">Days</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    className={field}
+                    value={trialDays}
+                    disabled={isSubmitting || isAdjustingTrial}
+                    onChange={(e) => setTrialDays(e.target.value)}
+                    aria-label="Trial days to extend or reduce"
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="cp-btn-primary"
+                  disabled={isSubmitting || isAdjustingTrial}
+                  onClick={() => {
+                    const days = Number(trialDays)
+                    if (!Number.isInteger(days) || days < 1 || days > 365) {
+                      setError('Enter 1–365 days to extend or reduce the trial.')
+                      return
+                    }
+                    setError(null)
+                    onAdjustTrial(days)
+                  }}
+                >
+                  {isAdjustingTrial ? 'Updating…' : 'Extend trial'}
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn"
+                  disabled={isSubmitting || isAdjustingTrial}
+                  onClick={() => {
+                    const days = Number(trialDays)
+                    if (!Number.isInteger(days) || days < 1 || days > 365) {
+                      setError('Enter 1–365 days to extend or reduce the trial.')
+                      return
+                    }
+                    setError(null)
+                    onAdjustTrial(-days)
+                  }}
+                >
+                  Reduce trial
+                </button>
+              </div>
             </div>
           </div>
           <div className="flex justify-end gap-2 border-t border-border px-4 py-3">

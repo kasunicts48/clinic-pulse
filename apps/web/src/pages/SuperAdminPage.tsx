@@ -57,9 +57,6 @@ export function SuperAdminPage() {
   const [catalogQuery, setCatalogQuery] = useState('')
   const [selectedCatalogIds, setSelectedCatalogIds] = useState<string[]>([])
   const [importTenantId, setImportTenantId] = useState('')
-  const [trialDaysByTenant, setTrialDaysByTenant] = useState<
-    Record<string, number>
-  >({})
   const [planPriceDrafts, setPlanPriceDrafts] = useState<Record<string, string>>(
     {},
   )
@@ -94,6 +91,14 @@ export function SuperAdminPage() {
     () => tenants.find((row) => row.tenant_id === importTenantId),
     [tenants, importTenantId],
   )
+
+  const editingTenant: TenantDirectoryEntry | null = useMemo(() => {
+    if (!editTenant) return null
+    return (
+      tenants.find((row) => row.tenant_id === editTenant.tenant_id) ??
+      editTenant
+    )
+  }, [editTenant, tenants])
 
   const run = async (
     toastCopy: { title: string; description?: string },
@@ -196,7 +201,6 @@ export function SuperAdminPage() {
                   tenants.map((tenant) => {
                     const status = tenant.subscription?.status ?? '—'
                     const suspended = status === 'SUSPENDED'
-                    const days = trialDaysByTenant[tenant.tenant_id] ?? 14
                     return (
                       <tr
                         key={tenant.tenant_id}
@@ -235,45 +239,6 @@ export function SuperAdminPage() {
                               onClick={() => setEditTenant(tenant)}
                             >
                               Edit
-                            </button>
-                            <input
-                              type="number"
-                              min={1}
-                              max={365}
-                              value={days}
-                              onChange={(event) =>
-                                setTrialDaysByTenant((prev) => ({
-                                  ...prev,
-                                  [tenant.tenant_id]: Number(event.target.value),
-                                }))
-                              }
-                              className="w-16 rounded-lg border border-border-strong px-2 py-1.5 text-sm"
-                              aria-label={`Trial days for ${tenant.clinicName}`}
-                            />
-                            <button
-                              type="button"
-                              className="cp-btn"
-                              onClick={() =>
-                                void confirmRun(
-                                  {
-                                    title: 'Extend trial?',
-                                    description: `Extend trial for ${tenant.clinicName} by ${days} day(s).`,
-                                    confirmLabel: 'Extend trial',
-                                    tone: 'primary',
-                                  },
-                                  {
-                                    title: 'Trial extended',
-                                    description: `${tenant.clinicName} trial was extended by ${days} day(s).`,
-                                  },
-                                  () =>
-                                    mutations.extendTrial.mutateAsync({
-                                      tenantId: tenant.tenant_id,
-                                      days,
-                                    }),
-                                )
-                              }
-                            >
-                              Extend trial
                             </button>
                             {suspended ? (
                               <button
@@ -407,31 +372,58 @@ export function SuperAdminPage() {
         />
         <EditTenantModal
           open={editTenant !== null}
-          tenant={editTenant}
+          tenant={editingTenant}
           plans={plans}
           isSubmitting={
             mutations.updateTenant.isPending ||
             mutations.assignTenantPlan.isPending
           }
+          isAdjustingTrial={mutations.extendTrial.isPending}
           onClose={() => setEditTenant(null)}
+          onAdjustTrial={(days) => {
+            if (!editingTenant) return
+            const absDays = Math.abs(days)
+            const reducing = days < 0
+            void confirmRun(
+              {
+                title: reducing ? 'Reduce trial?' : 'Extend trial?',
+                description: reducing
+                  ? `Reduce trial for ${editingTenant.clinicName} by ${absDays} day(s). End date will not go before today.`
+                  : `Extend trial for ${editingTenant.clinicName} by ${absDays} day(s).`,
+                confirmLabel: reducing ? 'Reduce trial' : 'Extend trial',
+                tone: reducing ? 'danger' : 'primary',
+              },
+              {
+                title: reducing ? 'Trial reduced' : 'Trial extended',
+                description: reducing
+                  ? `${editingTenant.clinicName} trial was reduced by ${absDays} day(s).`
+                  : `${editingTenant.clinicName} trial was extended by ${absDays} day(s).`,
+              },
+              () =>
+                mutations.extendTrial.mutateAsync({
+                  tenantId: editingTenant.tenant_id,
+                  days,
+                }),
+            )
+          }}
           onSubmit={(payload) => {
-            if (!editTenant) return
+            if (!editingTenant) return
             const planName = plans.find((p) => p.id === payload.planId)?.name
             void run(
               {
                 title: 'Clinic updated',
                 description: payload.planChanged
-                  ? `${editTenant.clinicName} profile saved${planName ? ` and plan set to ${planName}` : ''}. Billing period was reset for the new plan.`
-                  : `${editTenant.clinicName} profile details were saved.`,
+                  ? `${editingTenant.clinicName} profile saved${planName ? ` and plan set to ${planName}` : ''}. Billing period was reset for the new plan.`
+                  : `${editingTenant.clinicName} profile details were saved.`,
               },
               async () => {
                 await mutations.updateTenant.mutateAsync({
-                  tenantId: editTenant.tenant_id,
+                  tenantId: editingTenant.tenant_id,
                   input: payload.profile,
                 })
                 if (payload.planChanged && payload.planId) {
                   await mutations.assignTenantPlan.mutateAsync({
-                    tenantId: editTenant.tenant_id,
+                    tenantId: editingTenant.tenant_id,
                     planId: payload.planId,
                   })
                 }

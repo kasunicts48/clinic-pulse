@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { SubscriptionBillingPanel } from '../components/subscription/SubscriptionBillingPanel'
+import { SubscriptionStatusBanner } from '../components/subscription/SubscriptionStatusBanner'
 import {
   useCreateSubscriptionCheckout,
   useCurrentSubscription,
@@ -24,6 +25,8 @@ export function SubscriptionPage() {
 
   const isBusy =
     bankTransferMutation.isPending || checkoutMutation.isPending
+  const subscription = subscriptionQuery.data
+  const hasPlan = Boolean(subscription?.plan)
 
   useEffect(() => {
     if (!subscriptionQuery.error) return
@@ -37,8 +40,16 @@ export function SubscriptionPage() {
 
   return (
     <main className="cp-page">
+      {hasPlan || subscriptionQuery.isLoading ? (
+        <div className="-mx-4 mb-4 overflow-hidden rounded-xl border border-border sm:-mx-6">
+          <SubscriptionStatusBanner
+            subscription={hasPlan ? subscription : undefined}
+            isLoading={subscriptionQuery.isLoading}
+          />
+        </div>
+      ) : null}
       <SubscriptionBillingPanel
-        subscription={subscriptionQuery.data}
+        subscription={subscription}
         plans={plansQuery.data ?? []}
         payments={paymentsQuery.data ?? []}
         invoices={invoicesQuery.data ?? []}

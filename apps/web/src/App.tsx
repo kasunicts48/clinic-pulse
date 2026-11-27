@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { AppShell, type AppNavId } from './components/layout/AppShell'
 import { ConnectionStatusChip } from './components/sync/ConnectionStatusChip'
 import { OfflineSyncBanner } from './components/sync/OfflineSyncBanner'
-import { SubscriptionStatusBanner } from './components/subscription/SubscriptionStatusBanner'
 import { ThemeToggle } from './components/layout/ThemeToggle'
 import { AppToaster } from './components/ui/AppToaster'
 import { AuthProvider, useAuth } from './hooks/useAuth'
@@ -14,7 +13,6 @@ import {
   RolePreviewProvider,
   useRolePreview,
 } from './hooks/useRolePreview'
-import { useCurrentSubscription } from './hooks/useSubscription'
 import { ClinicSummaryPage } from './pages/ClinicSummaryPage'
 import { ConsultationPage } from './pages/ConsultationPage'
 import { DispensingPage } from './pages/DispensingPage'
@@ -110,7 +108,6 @@ function AuthenticatedWorkspace() {
   const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
   const tenantId = getActiveTenantId()
   const offlineSync = useOfflineSync(isSuperAdmin ? null : tenantId)
-  const subscriptionQuery = useCurrentSubscription(tenantId)
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', tenantId],
@@ -202,13 +199,6 @@ function AuthenticatedWorkspace() {
                 void offlineSync.retryItem(itemId)
               }}
             />
-            {view !== 'billing' ? (
-              <SubscriptionStatusBanner
-                subscription={subscriptionQuery.data}
-                isLoading={subscriptionQuery.isLoading}
-                onManageBilling={() => setView('billing')}
-              />
-            ) : null}
           </div>
         ) : null
       }
