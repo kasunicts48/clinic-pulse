@@ -1,12 +1,17 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
-import { Prisma, SubscriptionStatus } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import { Prisma, SubscriptionStatus, UserRole } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReviewBankTransferDto } from '../subscriptions/dto/review-bank-transfer.dto';
+import { PLAN_CODES } from '../subscriptions/subscription.constants';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import {
   mapDrugCatalogItem,
@@ -14,18 +19,48 @@ import {
   mapTenantDirectoryEntry,
 } from './admin.mapper';
 import { CreateDrugCatalogItemDto } from './dto/create-drug-catalog-item.dto';
+import { AssignTenantPlanDto } from './dto/assign-tenant-plan.dto';
+import { CreateTenantDto } from './dto/create-tenant.dto';
 import { ImportCatalogDto } from './dto/import-catalog.dto';
 import { UpdateDrugCatalogItemDto } from './dto/update-drug-catalog-item.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
+import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { DEFAULT_SRI_LANKAN_DRUGS } from './drug-catalog.defaults';
 
 const CATALOG_BATCH_PREFIX = 'CATALOG';
+const BCRYPT_ROUNDS = 12;
+
+const TENANT_DIRECTORY_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  phone: true,
+  slmcNumber: true,
+  isActive: true,
+  address: true,
+  defaultConsultationFee: true,
+  restrictAssistantRevenue: true,
+  createdAt: true,
+  updatedAt: true,
+  subscriptions: {
+    orderBy: { createdAt: 'desc' as const },
+    take: 1,
+    include: { plan: true },
+  },
+  _count: {
+    select: {
+      patients: true,
+      visitRecords: true,
+    },
+  },
+} satisfies Prisma.TenantSelect;
 
 @Injectable()
 export class AdminService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly config: ConfigService,
   ) {}
 
   async onModuleInit() {
@@ -74,33 +109,182 @@ export class AdminService implements OnModuleInit {
   async listTenants() {
     const tenants = await this.prisma.tenant.findMany({
       orderBy: { name: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        phone: true,
-        slmcNumber: true,
-        isActive: true,
-        address: true,
-        defaultConsultationFee: true,
-        restrictAssistantRevenue: true,
-        createdAt: true,
-        updatedAt: true,
-        subscriptions: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          include: { plan: true },
-        },
-        _count: {
-          select: {
-            patients: true,
-            visitRecords: true,
-          },
-        },
-      },
+      select: TENANT_DIRECTORY_SELECT,
     });
 
     return tenants.map(mapTenantDirectoryEntry);
+  }
+
+  async createTenant(dto: CreateTenantDto) {
+    const email = dto.email.toLowerCase().trim();
+    const existing = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('An account with this email already exists');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const trialDays = Number(this.config.get<string>('TRIAL_DAYS') ?? '14');
+    const graceDays = Number(
+      this.config.get<string>('SUBSCRIPTION_GRACE_DAYS') ?? '7',
+    );
+    const now = new Date();
+    const trialEndsAt = new Date(
+      now.getTime() + trialDays * 24 * 60 * 60 * 1000,
+    );
+    const gracePeriodEndsAt = new Date(
+      trialEndsAt.getTime() + graceDays * 24 * 60 * 60 * 1000,
+    );
+    const slug = await this.buildUniqueSlug(dto.clinicName);
+
+    const tenantId = await this.prisma.$transaction(async (tx) => {
+      const plan = await tx.subscriptionPlan.upsert({
+        where: { code: PLAN_CODES.TRIAL },
+        create: {
+          code: PLAN_CODES.TRIAL,
+          name: 'Trial',
+          description: '14-day trial for new clinics',
+          priceMonthly: 0,
+          currency: 'LKR',
+          maxUsers: 3,
+          maxPatients: 200,
+          maxAssistantAccounts: 2,
+          trialDays,
+          sortOrder: 1,
+          isActive: true,
+        },
+        update: {},
+      });
+
+      const tenant = await tx.tenant.create({
+        data: {
+          name: dto.clinicName.trim(),
+          slug,
+          address: dto.address.trim(),
+          phone: dto.phone.trim(),
+          slmcNumber: dto.slmcNumber.trim(),
+          defaultConsultationFee: dto.defaultConsultationFee ?? 0,
+          restrictAssistantRevenue: true,
+          isActive: true,
+        },
+      });
+
+      await tx.subscription.create({
+        data: {
+          tenantId: tenant.id,
+          planId: plan.id,
+          status: SubscriptionStatus.TRIAL,
+          currentPeriodStart: now,
+          currentPeriodEnd: trialEndsAt,
+          trialEndsAt,
+          gracePeriodEndsAt,
+        },
+      });
+
+      await tx.user.create({
+        data: {
+          tenantId: tenant.id,
+          email,
+          passwordHash,
+          fullName: dto.doctorFullName.trim(),
+          role: UserRole.CLINIC_DOCTOR,
+          slmcNumber: dto.slmcNumber.trim(),
+          isActive: true,
+        },
+      });
+
+      return tenant.id;
+    });
+
+    return this.getTenantDirectoryEntry(tenantId);
+  }
+
+  async updateTenant(tenantId: string, dto: UpdateTenantDto) {
+    await this.requireTenant(tenantId);
+
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        ...(dto.clinicName !== undefined
+          ? { name: dto.clinicName.trim() }
+          : {}),
+        ...(dto.address !== undefined ? { address: dto.address.trim() } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone.trim() } : {}),
+        ...(dto.slmcNumber !== undefined
+          ? { slmcNumber: dto.slmcNumber.trim() }
+          : {}),
+        ...(dto.defaultConsultationFee !== undefined
+          ? { defaultConsultationFee: dto.defaultConsultationFee }
+          : {}),
+        ...(dto.restrictAssistantRevenue !== undefined
+          ? { restrictAssistantRevenue: dto.restrictAssistantRevenue }
+          : {}),
+      },
+    });
+
+    return this.getTenantDirectoryEntry(tenantId);
+  }
+
+  async deactivateTenant(tenantId: string) {
+    await this.requireTenant(tenantId);
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { isActive: false },
+    });
+    return this.getTenantDirectoryEntry(tenantId);
+  }
+
+  async reactivateTenant(tenantId: string) {
+    await this.requireTenant(tenantId);
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { isActive: true },
+    });
+    return this.getTenantDirectoryEntry(tenantId);
+  }
+
+  async assignTenantPlan(tenantId: string, dto: AssignTenantPlanDto) {
+    await this.requireTenant(tenantId);
+
+    const plan = await this.prisma.subscriptionPlan.findUnique({
+      where: { id: dto.planId },
+    });
+    if (!plan || !plan.isActive) {
+      throw new NotFoundException(`Plan '${dto.planId}' was not found`);
+    }
+
+    const subscription = await this.subscriptionsService.refreshLifecycle(
+      tenantId,
+    );
+
+    const now = new Date();
+    const isTrialPlan = plan.code === PLAN_CODES.TRIAL;
+    const trialDays = Math.max(plan.trialDays || 14, 1);
+    const trialEndsAt = new Date(
+      now.getTime() + trialDays * 24 * 60 * 60 * 1000,
+    );
+    const periodEnd = new Date(now);
+    periodEnd.setDate(periodEnd.getDate() + (isTrialPlan ? trialDays : 30));
+
+    await this.prisma.subscription.update({
+      where: { id: subscription.id },
+      data: {
+        planId: plan.id,
+        status: isTrialPlan
+          ? SubscriptionStatus.TRIAL
+          : SubscriptionStatus.ACTIVE,
+        currentPeriodStart: now,
+        currentPeriodEnd: periodEnd,
+        trialEndsAt: isTrialPlan ? trialEndsAt : null,
+        gracePeriodEndsAt: null,
+        suspendedAt: null,
+        cancelledAt: null,
+      },
+    });
+
+    return this.getTenantDirectoryEntry(tenantId);
   }
 
   async listPlans() {
@@ -426,6 +610,38 @@ export class AdminService implements OnModuleInit {
       throw new NotFoundException(`Tenant '${tenantId}' was not found`);
     }
     return tenant;
+  }
+
+  private async getTenantDirectoryEntry(tenantId: string) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: TENANT_DIRECTORY_SELECT,
+    });
+    if (!tenant) {
+      throw new NotFoundException(`Tenant '${tenantId}' was not found`);
+    }
+    return mapTenantDirectoryEntry(tenant);
+  }
+
+  private async buildUniqueSlug(clinicName: string): Promise<string> {
+    const base = clinicName
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+
+    const seed = base.length > 0 ? base : 'clinic';
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const suffix = randomBytes(2).toString('hex');
+      const slug = `${seed}-${suffix}`;
+      const existing = await this.prisma.tenant.findUnique({ where: { slug } });
+      if (!existing) {
+        return slug;
+      }
+    }
+
+    return `${seed}-${randomBytes(4).toString('hex')}`;
   }
 
   private async requireCatalogItem(id: string) {

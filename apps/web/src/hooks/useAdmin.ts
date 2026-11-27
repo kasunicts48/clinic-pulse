@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as apiAdminService from '../services/apiAdminService'
 import type {
   CreateDrugCatalogItemInput,
+  CreateTenantInput,
   ImportCatalogInput,
   UpdateDrugCatalogItemInput,
   UpdateSubscriptionPlanInput,
+  UpdateTenantInput,
 } from '../types/clinic'
 
 export const adminQueryKeys = {
@@ -77,12 +79,47 @@ export function useAdminMutations() {
         apiAdminService.extendTenantTrial(tenantId, days),
       onSuccess: invalidateAll,
     }),
+    createTenant: useMutation({
+      mutationFn: (input: CreateTenantInput) =>
+        apiAdminService.createTenant(input),
+      onSuccess: invalidateAll,
+    }),
+    updateTenant: useMutation({
+      mutationFn: ({
+        tenantId,
+        input,
+      }: {
+        tenantId: string
+        input: UpdateTenantInput
+      }) => apiAdminService.updateTenant(tenantId, input),
+      onSuccess: invalidateAll,
+    }),
     suspendTenant: useMutation({
       mutationFn: (tenantId: string) => apiAdminService.suspendTenant(tenantId),
       onSuccess: invalidateAll,
     }),
     activateTenant: useMutation({
       mutationFn: (tenantId: string) => apiAdminService.activateTenant(tenantId),
+      onSuccess: invalidateAll,
+    }),
+    deactivateTenant: useMutation({
+      mutationFn: (tenantId: string) =>
+        apiAdminService.deactivateTenant(tenantId),
+      onSuccess: invalidateAll,
+    }),
+    reactivateTenant: useMutation({
+      mutationFn: (tenantId: string) =>
+        apiAdminService.reactivateTenant(tenantId),
+      onSuccess: invalidateAll,
+    }),
+    assignTenantPlan: useMutation({
+      mutationFn: ({
+        tenantId,
+        planId,
+      }: {
+        tenantId: string
+        planId: string
+      }) => apiAdminService.assignTenantPlan(tenantId, planId),
       onSuccess: invalidateAll,
     }),
     reviewTransfer: useMutation({

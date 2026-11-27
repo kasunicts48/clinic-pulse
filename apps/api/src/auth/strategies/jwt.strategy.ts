@@ -29,11 +29,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         tenantId: true,
         fullName: true,
         isActive: true,
+        tenant: {
+          select: { isActive: true },
+        },
       },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('User is inactive or does not exist');
+    }
+
+    if (user.tenantId && user.tenant && !user.tenant.isActive) {
+      throw new UnauthorizedException('Clinic is deactivated');
     }
 
     return {

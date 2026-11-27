@@ -369,11 +369,16 @@ export interface TenantDirectoryEntry {
   tenant_id: string
   clinicName: string
   slug: string
+  address: string
   phone: string
   slmcNumber: string
+  defaultConsultationFee: number
+  restrictAssistantRevenue: boolean
   isActive: boolean
   subscription: {
+    id: string
     status: SubscriptionStatus
+    planId: string
     planCode: string
     planName: string
     currentPeriodEnd: string
@@ -385,6 +390,26 @@ export interface TenantDirectoryEntry {
     patientCount: number
     visitCount: number
   }
+}
+
+export type CreateTenantInput = {
+  clinicName: string
+  address: string
+  phone: string
+  slmcNumber: string
+  defaultConsultationFee?: number
+  doctorFullName: string
+  email: string
+  password: string
+}
+
+export type UpdateTenantInput = {
+  clinicName?: string
+  address?: string
+  phone?: string
+  slmcNumber?: string
+  defaultConsultationFee?: number
+  restrictAssistantRevenue?: boolean
 }
 
 export interface ExtendTrialResult {

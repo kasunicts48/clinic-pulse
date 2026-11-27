@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { CreateTenantModal } from '../components/admin/CreateTenantModal'
+import { EditTenantModal } from '../components/admin/EditTenantModal'
 import { KpiCard } from '../components/layout/KpiCard'
 import {
   useAdminDrugCatalog,
@@ -69,6 +71,10 @@ export function SuperAdminPage() {
   )
   const [newDrug, setNewDrug] =
     useState<CreateDrugCatalogItemInput>(EMPTY_DRUG)
+  const [createTenantOpen, setCreateTenantOpen] = useState(false)
+  const [editTenant, setEditTenant] = useState<TenantDirectoryEntry | null>(
+    null,
+  )
 
   const tenantsQuery = useAdminTenants(true)
   const plansQuery = useAdminPlans(true)
@@ -151,13 +157,22 @@ export function SuperAdminPage() {
         </div>
 
         <section className="cp-card cp-card-pad">
-          <h2 className="cp-section-title">Tenant directory</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="cp-section-title">Tenant directory</h2>
+            <button
+              type="button"
+              className="cp-btn-primary"
+              onClick={() => setCreateTenantOpen(true)}
+            >
+              Create clinic
+            </button>
+          </div>
           <div className="mt-3 overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead className="border-b border-border text-muted">
                 <tr>
                   <th className="px-2 py-2 font-medium">Clinic</th>
-                  <th className="px-2 py-2 font-medium">Tenant ID</th>
+                  <th className="px-2 py-2 font-medium">Status</th>
                   <th className="px-2 py-2 font-medium">Subscription</th>
                   <th className="px-2 py-2 font-medium">Expiry</th>
                   <th className="px-2 py-2 font-medium">Patients</th>
@@ -187,11 +202,22 @@ export function SuperAdminPage() {
                         key={tenant.tenant_id}
                         className="border-b border-border text-ink"
                       >
-                        <td className="px-2 py-2 font-medium">
-                          {tenant.clinicName}
+                        <td className="px-2 py-2">
+                          <div className="font-medium">{tenant.clinicName}</div>
+                          <div className="font-mono text-xs text-muted">
+                            {tenant.tenant_id}
+                          </div>
                         </td>
-                        <td className="px-2 py-2 font-mono text-xs">
-                          {tenant.tenant_id}
+                        <td className="px-2 py-2">
+                          {tenant.isActive ? (
+                            <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">
+                              Active
+                            </span>
+                          ) : (
+                            <span className="rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
+                              Deactivated
+                            </span>
+                          )}
                         </td>
                         <td className="px-2 py-2">
                           {tenant.subscription
@@ -211,6 +237,13 @@ export function SuperAdminPage() {
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              className="cp-btn"
+                              onClick={() => setEditTenant(tenant)}
+                            >
+                              Edit
+                            </button>
                             <input
                               type="number"
                               min={1}
@@ -254,12 +287,12 @@ export function SuperAdminPage() {
                                 onClick={() =>
                                   void confirmRun(
                                     {
-                                      title: 'Activate tenant?',
+                                      title: 'Unsuspend subscription?',
                                       description: `Restore write access for ${tenant.clinicName}.`,
                                       confirmLabel: 'Activate',
                                       tone: 'primary',
                                     },
-                                    'Tenant activated',
+                                    'Subscription activated',
                                     () =>
                                       mutations.activateTenant.mutateAsync(
                                         tenant.tenant_id,
@@ -267,7 +300,7 @@ export function SuperAdminPage() {
                                   )
                                 }
                               >
-                                Activate
+                                Unsuspend
                               </button>
                             ) : (
                               <button
@@ -276,12 +309,12 @@ export function SuperAdminPage() {
                                 onClick={() =>
                                   void confirmRun(
                                     {
-                                      title: 'Suspend tenant?',
-                                      description: `Clinic writes for ${tenant.clinicName} will be blocked until reactivated. Read/export remain available.`,
+                                      title: 'Suspend subscription?',
+                                      description: `Clinic writes for ${tenant.clinicName} will be blocked until unsuspended. Read/export remain available.`,
                                       confirmLabel: 'Suspend',
                                       tone: 'danger',
                                     },
-                                    'Tenant suspended',
+                                    'Subscription suspended',
                                     () =>
                                       mutations.suspendTenant.mutateAsync(
                                         tenant.tenant_id,
@@ -290,6 +323,51 @@ export function SuperAdminPage() {
                                 }
                               >
                                 Suspend
+                              </button>
+                            )}
+                            {tenant.isActive ? (
+                              <button
+                                type="button"
+                                className="cp-btn-danger"
+                                onClick={() =>
+                                  void confirmRun(
+                                    {
+                                      title: 'Deactivate clinic?',
+                                      description: `${tenant.clinicName} staff will not be able to sign in until reactivated.`,
+                                      confirmLabel: 'Deactivate',
+                                      tone: 'danger',
+                                    },
+                                    'Clinic deactivated',
+                                    () =>
+                                      mutations.deactivateTenant.mutateAsync(
+                                        tenant.tenant_id,
+                                      ),
+                                  )
+                                }
+                              >
+                                Deactivate
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="cp-btn-primary"
+                                onClick={() =>
+                                  void confirmRun(
+                                    {
+                                      title: 'Reactivate clinic?',
+                                      description: `Restore sign-in access for ${tenant.clinicName}.`,
+                                      confirmLabel: 'Reactivate',
+                                      tone: 'primary',
+                                    },
+                                    'Clinic reactivated',
+                                    () =>
+                                      mutations.reactivateTenant.mutateAsync(
+                                        tenant.tenant_id,
+                                      ),
+                                  )
+                                }
+                              >
+                                Reactivate
                               </button>
                             )}
                           </div>
@@ -303,192 +381,254 @@ export function SuperAdminPage() {
           </div>
         </section>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="cp-card cp-card-pad">
+        <CreateTenantModal
+          open={createTenantOpen}
+          isSubmitting={mutations.createTenant.isPending}
+          onClose={() => setCreateTenantOpen(false)}
+          onSubmit={(input) => {
+            void run('Clinic created', async () => {
+              await mutations.createTenant.mutateAsync(input)
+              setCreateTenantOpen(false)
+            })
+          }}
+        />
+        <EditTenantModal
+          open={editTenant !== null}
+          tenant={editTenant}
+          plans={plans}
+          isSubmitting={
+            mutations.updateTenant.isPending ||
+            mutations.assignTenantPlan.isPending
+          }
+          onClose={() => setEditTenant(null)}
+          onSubmit={(payload) => {
+            if (!editTenant) return
+            void run('Clinic updated', async () => {
+              await mutations.updateTenant.mutateAsync({
+                tenantId: editTenant.tenant_id,
+                input: payload.profile,
+              })
+              if (payload.planChanged && payload.planId) {
+                await mutations.assignTenantPlan.mutateAsync({
+                  tenantId: editTenant.tenant_id,
+                  planId: payload.planId,
+                })
+              }
+              setEditTenant(null)
+            })
+          }}
+        />
+
+        <section className="cp-card cp-card-pad">
+          <div>
             <h2 className="cp-section-title">Plan management</h2>
-            <ul className="mt-3 space-y-3">
-              {plans.map((plan) => {
-                const draft =
-                  planPriceDrafts[plan.id] ?? String(plan.priceMonthly)
-                const seatsDraft =
-                  planSeatsDrafts[plan.id] ??
-                  String(plan.maxAssistantAccounts ?? 0)
-                return (
-                  <li
-                    key={plan.id}
-                    className="rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm"
-                  >
-                    <p className="font-medium text-ink">
-                      {plan.name}{' '}
-                      <span className="font-mono text-muted">
-                        ({plan.code})
+            <p className="cp-section-sub mt-1">
+              Update pricing and assistant seats for each subscription plan.
+            </p>
+          </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {plans.map((plan) => {
+              const draft =
+                planPriceDrafts[plan.id] ?? String(plan.priceMonthly)
+              const seatsDraft =
+                planSeatsDrafts[plan.id] ??
+                String(plan.maxAssistantAccounts ?? 0)
+              return (
+                <article
+                  key={plan.id}
+                  className="flex flex-col rounded-xl border border-border bg-canvas p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-semibold text-ink">
+                        {plan.name}
+                      </h3>
+                      <p className="mt-0.5 font-mono text-xs text-muted">
+                        {plan.code}
+                      </p>
+                    </div>
+                    {plan.isActive ? (
+                      <span className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">
+                        Active
                       </span>
-                      {!plan.isActive ? (
-                        <span className="ml-2 text-amber-700">inactive</span>
-                      ) : null}
-                    </p>
-                    <p className="mt-1 text-muted">{plan.description}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <label className="flex items-center gap-1">
-                        Price
-                        <input
-                          type="number"
-                          min={0}
-                          value={draft}
-                          onChange={(event) =>
-                            setPlanPriceDrafts((prev) => ({
-                              ...prev,
-                              [plan.id]: event.target.value,
-                            }))
-                          }
-                          className="cp-input w-28"
-                        />
-                        {plan.currency}
-                      </label>
-                      <label className="flex items-center gap-1">
+                    ) : (
+                      <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                        Inactive
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-2 min-h-10 text-sm text-muted">
+                    {plan.description || 'No description'}
+                  </p>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium text-ink-secondary">
+                        Price ({plan.currency})
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={draft}
+                        onChange={(event) =>
+                          setPlanPriceDrafts((prev) => ({
+                            ...prev,
+                            [plan.id]: event.target.value,
+                          }))
+                        }
+                        className="cp-input w-full"
+                        aria-label={`${plan.name} price`}
+                      />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium text-ink-secondary">
                         Assistant seats
-                        <input
-                          type="number"
-                          min={0}
-                          value={seatsDraft}
-                          onChange={(event) =>
-                            setPlanSeatsDrafts((prev) => ({
-                              ...prev,
-                              [plan.id]: event.target.value,
-                            }))
-                          }
-                          className="cp-input w-20"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="cp-btn-primary"
-                        onClick={() => {
-                          const seats = Number(seatsDraft)
-                          void run(`Updated ${plan.name}`, () =>
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={seatsDraft}
+                        onChange={(event) =>
+                          setPlanSeatsDrafts((prev) => ({
+                            ...prev,
+                            [plan.id]: event.target.value,
+                          }))
+                        }
+                        className="cp-input w-full"
+                        aria-label={`${plan.name} assistant seats`}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                    <button
+                      type="button"
+                      className="cp-btn-primary"
+                      onClick={() => {
+                        const seats = Number(seatsDraft)
+                        void run(`Updated ${plan.name}`, () =>
+                          mutations.updatePlan.mutateAsync({
+                            planId: plan.id,
+                            input: {
+                              priceMonthly: Number(draft),
+                              maxAssistantAccounts: Number.isFinite(seats)
+                                ? Math.max(0, seats)
+                                : 0,
+                            },
+                          }),
+                        )
+                      }}
+                    >
+                      Save changes
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        plan.isActive ? 'cp-btn-danger' : 'cp-btn'
+                      }
+                      onClick={() =>
+                        void confirmRun(
+                          {
+                            title: plan.isActive
+                              ? 'Deactivate plan?'
+                              : 'Activate plan?',
+                            description: plan.isActive
+                              ? `${plan.name} will no longer be offered for new subscriptions.`
+                              : `${plan.name} will become available for new subscriptions.`,
+                            confirmLabel: plan.isActive
+                              ? 'Deactivate'
+                              : 'Activate',
+                            tone: plan.isActive ? 'danger' : 'primary',
+                          },
+                          `${plan.isActive ? 'Deactivated' : 'Activated'} ${plan.name}`,
+                          () =>
                             mutations.updatePlan.mutateAsync({
                               planId: plan.id,
-                              input: {
-                                priceMonthly: Number(draft),
-                                maxAssistantAccounts: Number.isFinite(seats)
-                                  ? Math.max(0, seats)
-                                  : 0,
-                              },
+                              input: { isActive: !plan.isActive },
                             }),
-                          )
-                        }}
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        className={
-                          plan.isActive ? 'cp-btn-danger' : 'cp-btn-primary'
-                        }
-                        onClick={() =>
-                          void confirmRun(
-                            {
-                              title: plan.isActive
-                                ? 'Deactivate plan?'
-                                : 'Activate plan?',
-                              description: plan.isActive
-                                ? `${plan.name} will no longer be offered for new subscriptions.`
-                                : `${plan.name} will become available for new subscriptions.`,
-                              confirmLabel: plan.isActive
-                                ? 'Deactivate'
-                                : 'Activate',
-                              tone: plan.isActive ? 'danger' : 'primary',
-                            },
-                            `${plan.isActive ? 'Deactivated' : 'Activated'} ${plan.name}`,
-                            () =>
-                              mutations.updatePlan.mutateAsync({
-                                planId: plan.id,
-                                input: { isActive: !plan.isActive },
-                              }),
-                          )
-                        }
-                      >
-                        {plan.isActive ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
+                        )
+                      }
+                    >
+                      {plan.isActive ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
 
-          <section className="cp-card cp-card-pad">
-            <h2 className="cp-section-title">Pending bank transfers</h2>
-            <ul className="mt-3 space-y-2">
-              {transfers.length === 0 ? (
-                <li className="text-sm text-muted">No pending transfers.</li>
-              ) : (
-                transfers.map((payment) => (
-                  <li
-                    key={payment.id}
-                    className="rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm"
-                  >
-                    <p className="font-medium text-ink">
-                      {payment.amount} {payment.currency} · ref{' '}
-                      {payment.bankReference ?? '—'}
-                    </p>
-                    <p className="text-muted">
-                      Clinic ID {payment.tenant_id} ·{' '}
-                      {formatDate(payment.createdAt)}
-                    </p>
-                    <div className="mt-2 flex gap-2">
-                      <button
-                        type="button"
-                        className="cp-btn-primary"
-                        onClick={() =>
-                          void confirmRun(
-                            {
-                              title: 'Approve bank transfer?',
-                              description: `Approve ${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}) for clinic ${payment.tenant_id}. This may activate or renew their subscription.`,
-                              confirmLabel: 'Approve',
-                              tone: 'primary',
-                            },
-                            'Transfer approved',
-                            () =>
-                              mutations.reviewTransfer.mutateAsync({
-                                paymentId: payment.id,
-                                approve: true,
-                              }),
-                          )
-                        }
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        className="cp-btn-danger"
-                        onClick={() =>
-                          void confirmRun(
-                            {
-                              title: 'Reject bank transfer?',
-                              description: `Reject ${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}). The clinic will remain without this payment credited.`,
-                              confirmLabel: 'Reject',
-                              tone: 'danger',
-                            },
-                            'Transfer rejected',
-                            () =>
-                              mutations.reviewTransfer.mutateAsync({
-                                paymentId: payment.id,
-                                approve: false,
-                                reviewNote: 'Rejected by super admin',
-                              }),
-                          )
-                        }
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  </li>
-                ))
-              )}
-            </ul>
-          </section>
-        </div>
+        <section className="cp-card cp-card-pad">
+          <h2 className="cp-section-title">Pending bank transfers</h2>
+          <ul className="mt-3 space-y-2">
+            {transfers.length === 0 ? (
+              <li className="text-sm text-muted">No pending transfers.</li>
+            ) : (
+              transfers.map((payment) => (
+                <li
+                  key={payment.id}
+                  className="rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm"
+                >
+                  <p className="font-medium text-ink">
+                    {payment.amount} {payment.currency} · ref{' '}
+                    {payment.bankReference ?? '—'}
+                  </p>
+                  <p className="text-muted">
+                    Clinic ID {payment.tenant_id} ·{' '}
+                    {formatDate(payment.createdAt)}
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      className="cp-btn-primary"
+                      onClick={() =>
+                        void confirmRun(
+                          {
+                            title: 'Approve bank transfer?',
+                            description: `Approve ${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}) for clinic ${payment.tenant_id}. This may activate or renew their subscription.`,
+                            confirmLabel: 'Approve',
+                            tone: 'primary',
+                          },
+                          'Transfer approved',
+                          () =>
+                            mutations.reviewTransfer.mutateAsync({
+                              paymentId: payment.id,
+                              approve: true,
+                            }),
+                        )
+                      }
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn-danger"
+                      onClick={() =>
+                        void confirmRun(
+                          {
+                            title: 'Reject bank transfer?',
+                            description: `Reject ${payment.amount} ${payment.currency} (ref ${payment.bankReference ?? '—'}). The clinic will remain without this payment credited.`,
+                            confirmLabel: 'Reject',
+                            tone: 'danger',
+                          },
+                          'Transfer rejected',
+                          () =>
+                            mutations.reviewTransfer.mutateAsync({
+                              paymentId: payment.id,
+                              approve: false,
+                              reviewNote: 'Rejected by super admin',
+                            }),
+                        )
+                      }
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </li>
+              ))
+            )}
+          </ul>
+        </section>
 
         <section className="cp-card cp-card-pad">
           <div className="flex flex-wrap items-end justify-between gap-3">

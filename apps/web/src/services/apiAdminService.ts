@@ -1,5 +1,6 @@
 import type {
   CreateDrugCatalogItemInput,
+  CreateTenantInput,
   ExtendTrialResult,
   ImportCatalogInput,
   ImportCatalogResult,
@@ -9,6 +10,7 @@ import type {
   TenantDirectoryEntry,
   UpdateDrugCatalogItemInput,
   UpdateSubscriptionPlanInput,
+  UpdateTenantInput,
 } from '../types/clinic'
 import {
   ApiError,
@@ -111,6 +113,65 @@ async function adminRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function listTenantDirectory(): Promise<TenantDirectoryEntry[]> {
   return adminRequest<TenantDirectoryEntry[]>('/admin/tenants')
+}
+
+export async function createTenant(
+  input: CreateTenantInput,
+): Promise<TenantDirectoryEntry> {
+  return adminRequest<TenantDirectoryEntry>('/admin/tenants', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function updateTenant(
+  tenantId: string,
+  input: UpdateTenantInput,
+): Promise<TenantDirectoryEntry> {
+  return adminRequest<TenantDirectoryEntry>(
+    `/admin/tenants/${encodeURIComponent(tenantId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export async function deactivateTenant(
+  tenantId: string,
+): Promise<TenantDirectoryEntry> {
+  return adminRequest<TenantDirectoryEntry>(
+    `/admin/tenants/${encodeURIComponent(tenantId)}/deactivate`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  )
+}
+
+export async function reactivateTenant(
+  tenantId: string,
+): Promise<TenantDirectoryEntry> {
+  return adminRequest<TenantDirectoryEntry>(
+    `/admin/tenants/${encodeURIComponent(tenantId)}/reactivate`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  )
+}
+
+export async function assignTenantPlan(
+  tenantId: string,
+  planId: string,
+): Promise<TenantDirectoryEntry> {
+  return adminRequest<TenantDirectoryEntry>(
+    `/admin/tenants/${encodeURIComponent(tenantId)}/assign-plan`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ planId }),
+    },
+  )
 }
 
 export async function listAdminPlans(): Promise<SubscriptionPlan[]> {

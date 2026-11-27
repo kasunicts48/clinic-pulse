@@ -29,8 +29,11 @@ export type TenantDirectoryRow = {
   id: string;
   name: string;
   slug: string;
+  address: string;
   phone: string;
   slmcNumber: string;
+  defaultConsultationFee: { toNumber(): number } | number;
+  restrictAssistantRevenue: boolean;
   isActive: boolean;
   subscriptions: Array<Subscription & { plan: SubscriptionPlan }>;
   _count: { patients: number; visitRecords: number };
@@ -42,16 +45,25 @@ export type TenantDirectoryRow = {
  */
 export function mapTenantDirectoryEntry(tenant: TenantDirectoryRow) {
   const subscription = tenant.subscriptions[0];
+  const fee =
+    typeof tenant.defaultConsultationFee === 'number'
+      ? tenant.defaultConsultationFee
+      : tenant.defaultConsultationFee.toNumber();
   return {
     tenant_id: tenant.id,
     clinicName: tenant.name,
     slug: tenant.slug,
+    address: tenant.address,
     phone: tenant.phone,
     slmcNumber: tenant.slmcNumber,
+    defaultConsultationFee: fee,
+    restrictAssistantRevenue: tenant.restrictAssistantRevenue,
     isActive: tenant.isActive,
     subscription: subscription
       ? {
+          id: subscription.id,
           status: subscription.status,
+          planId: subscription.planId,
           planCode: subscription.plan.code,
           planName: subscription.plan.name,
           currentPeriodEnd: subscription.currentPeriodEnd.toISOString(),

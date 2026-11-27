@@ -164,10 +164,21 @@ export class AuthService {
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase().trim() },
+      include: {
+        tenant: {
+          select: { id: true, isActive: true },
+        },
+      },
     });
 
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (user.tenantId && user.tenant && !user.tenant.isActive) {
+      throw new UnauthorizedException(
+        'This clinic is deactivated. Contact platform support.',
+      );
     }
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
@@ -216,6 +227,9 @@ export class AuthService {
             slmcNumber: true,
             restrictRevenue: true,
             isActive: true,
+            tenant: {
+              select: { isActive: true },
+            },
           },
         },
       },
@@ -226,7 +240,10 @@ export class AuthService {
       existing.revokedAt ||
       existing.expiresAt <= now ||
       existing.absoluteExpiresAt <= now ||
-      !existing.user.isActive
+      !existing.user.isActive ||
+      (existing.user.tenantId &&
+        existing.user.tenant &&
+        !existing.user.tenant.isActive)
     ) {
       if (existing && !existing.revokedAt) {
         await this.prisma.refreshToken.update({

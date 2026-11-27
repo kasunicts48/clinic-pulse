@@ -14,11 +14,14 @@ import { SkipSubscriptionCheck } from '../common/decorators/skip-subscription.de
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
 import { ReviewBankTransferDto } from '../subscriptions/dto/review-bank-transfer.dto';
 import { AdminService } from './admin.service';
+import { AssignTenantPlanDto } from './dto/assign-tenant-plan.dto';
 import { CreateDrugCatalogItemDto } from './dto/create-drug-catalog-item.dto';
+import { CreateTenantDto } from './dto/create-tenant.dto';
 import { ExtendTrialDto } from './dto/extend-trial.dto';
 import { ImportCatalogDto } from './dto/import-catalog.dto';
 import { UpdateDrugCatalogItemDto } from './dto/update-drug-catalog-item.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
+import { UpdateTenantDto } from './dto/update-tenant.dto';
 
 @Controller('admin')
 @Roles(UserRole.SUPER_ADMIN)
@@ -29,6 +32,19 @@ export class AdminController {
   @Get('tenants')
   listTenants() {
     return this.adminService.listTenants();
+  }
+
+  @Post('tenants')
+  createTenant(@Body() dto: CreateTenantDto) {
+    return this.adminService.createTenant(dto);
+  }
+
+  @Patch('tenants/:tenantId')
+  updateTenant(
+    @Param('tenantId') tenantId: string,
+    @Body() dto: UpdateTenantDto,
+  ) {
+    return this.adminService.updateTenant(tenantId, dto);
   }
 
   @Get('plans')
@@ -57,6 +73,24 @@ export class AdminController {
   @Post('tenants/:tenantId/activate')
   activateTenant(@Param('tenantId') tenantId: string) {
     return this.adminService.activateTenant(tenantId);
+  }
+
+  @Post('tenants/:tenantId/deactivate')
+  deactivateTenant(@Param('tenantId') tenantId: string) {
+    return this.adminService.deactivateTenant(tenantId);
+  }
+
+  @Post('tenants/:tenantId/reactivate')
+  reactivateTenant(@Param('tenantId') tenantId: string) {
+    return this.adminService.reactivateTenant(tenantId);
+  }
+
+  @Post('tenants/:tenantId/assign-plan')
+  assignTenantPlan(
+    @Param('tenantId') tenantId: string,
+    @Body() dto: AssignTenantPlanDto,
+  ) {
+    return this.adminService.assignTenantPlan(tenantId, dto);
   }
 
   @Get('pending-transfers')
