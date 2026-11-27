@@ -35,6 +35,7 @@ import {
   updatePatient,
   updateQueueStatus,
 } from '../services/clinicService'
+import { mutateOrEnqueue } from '../services/offlineSyncService'
 import type { PrescriptionItem, QueueEntry } from '../types/clinic'
 import { matchClinicalSafetyAlerts } from '../utils/clinicalSafety'
 import {
@@ -51,6 +52,7 @@ import {
   toTemplateItemPayload,
 } from '../utils/prescriptionTemplates'
 import { notify, notifyStatus as setStatus } from '../utils/notify'
+import { patchTodayQueueStatus } from '../utils/offlineOptimisticCache'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 function createEmptyConsultationForm(): ConsultationFormValues {
@@ -117,14 +119,8 @@ export function ConsultationPage({
   const canEditClinicalFactors =
     sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [clinicalFactorsError, setClinicalFactorsError] = useState<string | null>(
-    null,
-  )
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
   const [repeatChooserOpen, setRepeatChooserOpen] = useState(false)
-  const [templateActionError, setTemplateActionError] = useState<string | null>(
-    null,
-  )
   const [form, setForm] = useState<ConsultationFormValues>(
     createEmptyConsultationForm,
   )
@@ -215,6 +211,19 @@ export function ConsultationPage({
     enabled: Boolean(activeEntry?.patientId),
   })
 
+  useEffect(() => {
+    if (!repeatChooserOpen || !prescriptionHistoryQuery.error) {
+      return
+    }
+    setStatus(
+      toUserFacingMessage(
+        prescriptionHistoryQuery.error,
+        "Couldn't load past prescriptions.",
+      ),
+      'error',
+    )
+  }, [repeatChooserOpen, prescriptionHistoryQuery.error])
+
   const applyTemplateMutation = useMutation({
     mutationFn: (templateId: string) =>
       applyPrescriptionTemplate(TENANT_ID, templateId),
@@ -275,7 +284,6 @@ export function ConsultationPage({
         items: toTemplateItemPayload(prescriptionItems),
       }),
     onSuccess: async (template) => {
-      setTemplateActionError(null)
       setSaveTemplateOpen(false)
       await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
       setStatus(
@@ -284,8 +292,9 @@ export function ConsultationPage({
       )
     },
     onError: (error: unknown) => {
-      setTemplateActionError(
+      setStatus(
         toUserFacingMessage(error, "Couldn't save the quick prescription."),
+        'error',
       )
     },
   })
@@ -301,7 +310,6 @@ export function ConsultationPage({
         chronicConditions: input.chronicConditions,
       }),
     onSuccess: async (patient) => {
-      setClinicalFactorsError(null)
       await queryClient.invalidateQueries({
         queryKey: ['queue', TENANT_ID, 'today'],
       })
@@ -314,8 +322,9 @@ export function ConsultationPage({
       )
     },
     onError: (error: unknown) => {
-      setClinicalFactorsError(
+      setStatus(
         toUserFacingMessage(error, "Couldn't update clinical factors."),
+        'error',
       )
     },
   })
@@ -329,8 +338,7 @@ export function ConsultationPage({
         throw new Error('Clinic profile not loaded')
       }
       const queueEntryId = activeEntry.id
-      await updateQueueStatus(TENANT_ID, queueEntryId, 'IN_CONSULTATION')
-      const consultation = await saveConsultation(TENANT_ID, {
+      const input = {
         queueEntryId,
         patientId: activeEntry.patientId,
         doctorName: 'Dr. N. Jayawardena',
@@ -343,17 +351,35 @@ export function ConsultationPage({
         items: prescriptionItems,
         advice: form.advice || undefined,
         followUpDate: form.followUpDate || undefined,
+      }
+      const result = await mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: { opType: 'finalizeConsultation', input },
+        execute: async () => {
+          await updateQueueStatus(TENANT_ID, queueEntryId, 'IN_CONSULTATION')
+          const consultation = await saveConsultation(TENANT_ID, input)
+          return { consultation, queueEntryId }
+        },
       })
-      return { consultation, queueEntryId }
+      return { result, queueEntryId }
     },
-    onSuccess: async ({ queueEntryId }) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
-        queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
-      ])
-      await queryClient.refetchQueries({
-        queryKey: ['queue', TENANT_ID, 'today'],
-      })
+    onSuccess: async ({ result, queueEntryId }) => {
+      if (result.outcome === 'queued') {
+        patchTodayQueueStatus(
+          queryClient,
+          TENANT_ID,
+          queueEntryId,
+          'READY_FOR_DISPENSING',
+        )
+      } else {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
+          queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
+        ])
+        await queryClient.refetchQueries({
+          queryKey: ['queue', TENANT_ID, 'today'],
+        })
+      }
 
       setForm(createEmptyConsultationForm())
       setPrescriptionItems([])
@@ -371,6 +397,13 @@ export function ConsultationPage({
         (entry) => entry.status === 'WAITING',
       )
       setActiveEntryId(nextWaiting?.id ?? null)
+      if (result.outcome === 'queued') {
+        notify.success('Consultation saved offline', {
+          description:
+            'Marked ready for dispensing locally (pending sync).',
+        })
+        return
+      }
       notify.success('Consultation finalized — sent to dispensing.')
     },
     onError: (error: unknown) => {
@@ -555,7 +588,6 @@ export function ConsultationPage({
               canSaveCurrent={prescriptionItems.length > 0}
               currentItemCount={prescriptionItems.length}
               onSaveCurrent={() => {
-                setTemplateActionError(null)
                 setSaveTemplateOpen(true)
               }}
               onManageTemplates={
@@ -664,19 +696,16 @@ export function ConsultationPage({
         patient={activeEntry?.patient ?? null}
         canEditClinicalFactors={canEditClinicalFactors}
         isSavingClinicalFactors={updateClinicalFactorsMutation.isPending}
-        clinicalFactorsError={clinicalFactorsError}
         onClose={() => {
           if (updateClinicalFactorsMutation.isPending) {
             return
           }
-          setClinicalFactorsError(null)
           setHistoryOpen(false)
         }}
         onSaveClinicalFactors={(input) => {
           if (!activeEntry) {
             return
           }
-          setClinicalFactorsError(null)
           updateClinicalFactorsMutation.mutate({
             patientId: activeEntry.patientId,
             allergies: input.allergies,
@@ -688,14 +717,6 @@ export function ConsultationPage({
         open={repeatChooserOpen}
         prescriptions={prescriptionHistoryQuery.data ?? []}
         isLoading={prescriptionHistoryQuery.isFetching}
-        errorMessage={
-          prescriptionHistoryQuery.error
-            ? toUserFacingMessage(
-                prescriptionHistoryQuery.error,
-                "Couldn't load past prescriptions.",
-              )
-            : null
-        }
         onClose={() => setRepeatChooserOpen(false)}
         onApply={({ snapshot, items, fillDiagnosis }) => {
           let merged = mergeTemplateItemsIntoPrescription(
@@ -744,16 +765,13 @@ export function ConsultationPage({
         medicineNames={prescriptionItems.map((item) => item.medicineName)}
         chartDiagnosis={form.diagnosis.trim()}
         isSubmitting={createTemplateMutation.isPending}
-        errorMessage={templateActionError}
         onClose={() => {
           if (createTemplateMutation.isPending) {
             return
           }
           setSaveTemplateOpen(false)
-          setTemplateActionError(null)
         }}
         onSave={(input) => {
-          setTemplateActionError(null)
           createTemplateMutation.mutate(input)
         }}
       />

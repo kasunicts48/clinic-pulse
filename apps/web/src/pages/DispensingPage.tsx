@@ -8,6 +8,7 @@ import {
   DispensingPanel,
   type SubstituteRequest,
 } from '../components/dispensing/DispensingPanel'
+import { useNetworkStatus } from '../hooks/useNetworkStatus'
 import { getActiveTenantId } from '../services/authService'
 import {
   completeDispensing,
@@ -19,7 +20,9 @@ import {
   substituteDispenseItem,
   type CompleteDispensingResult,
 } from '../services/clinicService'
+import { mutateOrEnqueue } from '../services/offlineSyncService'
 import type { UserRole } from '../types/clinic'
+import { isOfflineCashOrCard } from '../types/offlineSync'
 import { paymentStatusLabel } from '../utils/displayLabels'
 import { formatLkr } from '../utils/inventoryStock'
 import { notifyStatus as setStatus } from '../utils/notify'
@@ -36,6 +39,7 @@ export function DispensingPage({
 }: DispensingPageProps) {
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
+  const { isOnline } = useNetworkStatus()
   const [actorRole, setActorRole] = useState<DispenseActor>('CLINIC_ASSISTANT')
   const [selectedQueueEntryId, setSelectedQueueEntryId] = useState<string | null>(
     preferredQueueEntryId,
@@ -44,7 +48,6 @@ export function DispensingPage({
     null,
   )
   const [savedBillId, setSavedBillId] = useState<string | null>(null)
-  const [billError, setBillError] = useState<string | null>(null)
 
   useEffect(() => {
     if (preferredQueueEntryId) {
@@ -132,7 +135,6 @@ export function DispensingPage({
         'success',
       )
       setSavedBillId(null)
-      setBillError(null)
       setBillContext(result)
     },
     onError: (error: unknown) => {
@@ -144,8 +146,13 @@ export function DispensingPage({
   })
 
   const billMutation = useMutation({
-    mutationFn: (payload: IntegratedBillSubmitPayload) =>
-      createBill(TENANT_ID, {
+    mutationFn: (payload: IntegratedBillSubmitPayload) => {
+      if (!isOnline && !isOfflineCashOrCard(payload.paymentMode)) {
+        throw new Error(
+          'Bank transfer and LankaQR billing require a connection.',
+        )
+      }
+      const input = {
         consultationId: payload.consultationId,
         patientId: payload.patientId,
         consultationFee: payload.consultationFee,
@@ -154,20 +161,50 @@ export function DispensingPage({
         paymentStatus: payload.paymentStatus,
         paymentMode: payload.paymentMode,
         paidAmount: payload.paidAmount,
-      }),
-    onSuccess: async (bill) => {
+      }
+      if (!isOfflineCashOrCard(payload.paymentMode)) {
+        return createBill(TENANT_ID, input).then((data) => ({
+          outcome: 'synced' as const,
+          data,
+        }))
+      }
+      return mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'finalizeDispenseAndBill',
+          input: {
+            ...input,
+            paymentMode: payload.paymentMode,
+          },
+        },
+        execute: () => createBill(TENANT_ID, input),
+      })
+    },
+    onSuccess: async (result) => {
       await invalidateAll()
-      setSavedBillId(bill.id)
-      setBillError(null)
+      if (result.outcome === 'queued') {
+        setSavedBillId(null)
+        setBillContext(null)
+        setStatus(
+          'Bill saved offline',
+          'success',
+          'Cash/Card bill will sync when you are back online. Stock will deduct on sync.',
+        )
+        return
+      }
+      const bill = result.data
+      setSavedBillId(null)
+      setBillContext(null)
       setStatus(
         `Bill ${bill.id} saved — total ${formatLkr(bill.totalAmount)}, paid ${formatLkr(bill.paidAmount)} (${paymentStatusLabel(bill.paymentStatus)}).`,
         'success',
       )
     },
     onError: (error: unknown) => {
-      const message = toUserFacingMessage(error, "Couldn't save the bill.")
-      setBillError(message)
-      setStatus(message, 'error')
+      setStatus(
+        toUserFacingMessage(error, "Couldn't save the bill."),
+        'error',
+      )
     },
   })
 
@@ -228,14 +265,12 @@ export function DispensingPage({
           inventory={inventoryQuery.data ?? []}
           savedBillId={savedBillId}
           isSubmitting={billMutation.isPending}
-          errorMessage={billError}
+          isOffline={!isOnline}
           onClose={() => {
             setBillContext(null)
             setSavedBillId(null)
-            setBillError(null)
           }}
           onSubmit={(payload) => {
-            setBillError(null)
             billMutation.mutate(payload)
           }}
         />

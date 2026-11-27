@@ -4,8 +4,8 @@ import {
   exportTenantData,
 } from '../../services/clinicService'
 import { htmlDocumentToPdfBlob } from '../../utils/htmlDocumentToPdf'
+import { notify } from '../../utils/notify'
 import { toUserFacingMessage } from '../../utils/userFacingError'
-import { StatusBanner } from '../ui/StatusBanner'
 
 export interface PdpaExportPreviewModalProps {
   open: boolean
@@ -29,10 +29,8 @@ export function PdpaExportPreviewModal({
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [previewReady, setPreviewReady] = useState(false)
-  const [previewError, setPreviewError] = useState<string | null>(null)
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
-  const [downloadError, setDownloadError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) {
@@ -42,8 +40,6 @@ export function PdpaExportPreviewModal({
     let cancelled = false
     let objectUrl: string | null = null
 
-    setPreviewError(null)
-    setDownloadError(null)
     setIsLoadingPreview(true)
     setPreviewReady(false)
     setPreviewUrl(null)
@@ -56,7 +52,7 @@ export function PdpaExportPreviewModal({
         setPreviewUrl(objectUrl)
       } catch (error: unknown) {
         if (cancelled) return
-        setPreviewError(
+        notify.error(
           toUserFacingMessage(error, "Couldn't load the export preview."),
         )
       } finally {
@@ -80,8 +76,6 @@ export function PdpaExportPreviewModal({
       if (current) URL.revokeObjectURL(current)
       return null
     })
-    setPreviewError(null)
-    setDownloadError(null)
     setPreviewReady(false)
     setIsDownloading(false)
   }, [open])
@@ -91,7 +85,6 @@ export function PdpaExportPreviewModal({
   }
 
   const handleDownloadPdf = async () => {
-    setDownloadError(null)
     setIsDownloading(true)
     try {
       const previewDoc = iframeRef.current?.contentDocument
@@ -113,7 +106,7 @@ export function PdpaExportPreviewModal({
       onDownloaded?.()
       onClose()
     } catch (error: unknown) {
-      setDownloadError(
+      notify.error(
         toUserFacingMessage(error, "Couldn't download the PDF export."),
       )
     } finally {
@@ -148,9 +141,6 @@ export function PdpaExportPreviewModal({
               Loading export preview…
             </p>
           ) : null}
-          {previewError ? (
-            <StatusBanner message={previewError} tone="error" />
-          ) : null}
           {previewUrl ? (
             <iframe
               ref={iframeRef}
@@ -163,12 +153,6 @@ export function PdpaExportPreviewModal({
             />
           ) : null}
         </div>
-
-        {downloadError ? (
-          <div className="px-4 pt-2">
-            <StatusBanner message={downloadError} tone="error" />
-          </div>
-        ) : null}
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3">
           <button
@@ -186,7 +170,7 @@ export function PdpaExportPreviewModal({
               isDownloading ||
               isLoadingPreview ||
               !previewReady ||
-              Boolean(previewError)
+              !previewUrl
             }
             onClick={() => {
               void handleDownloadPdf()

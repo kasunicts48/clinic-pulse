@@ -13,7 +13,6 @@ import {
   CHRONIC_CONDITION_SUGGESTIONS,
   uniqueClinicalTags,
 } from '../../utils/clinicalFactorSuggestions'
-import { StatusBanner } from '../ui/StatusBanner'
 import { SuggestChipField } from '../ui/SuggestChipField'
 
 export interface EditPatientDrawerProps {
@@ -22,7 +21,6 @@ export interface EditPatientDrawerProps {
   /** Doctor/admin may change allergies & chronic conditions. */
   canEditClinicalFactors?: boolean
   isSubmitting?: boolean
-  errorMessage?: string | null
   onClose: () => void
   onSave: (input: UpdatePatientInput) => void
 }
@@ -61,7 +59,6 @@ export function EditPatientDrawer({
   patient,
   canEditClinicalFactors = false,
   isSubmitting = false,
-  errorMessage = null,
   onClose,
   onSave,
 }: EditPatientDrawerProps) {
@@ -419,10 +416,6 @@ export function EditPatientDrawer({
                 )}
               </div>
             )}
-
-            {errorMessage ? (
-              <StatusBanner message={errorMessage} tone="error" />
-            ) : null}
           </div>
 
           <div className="flex justify-end gap-2 border-t border-border px-4 py-3">

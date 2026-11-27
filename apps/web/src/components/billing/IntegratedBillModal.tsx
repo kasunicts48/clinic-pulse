@@ -9,7 +9,6 @@ import type {
   PrescriptionItem,
   TenantClinic,
 } from '../../types/clinic'
-import { StatusBanner } from '../ui/StatusBanner'
 import { formatDiagnoses } from '../../utils/diagnoses'
 import {
   paymentModeLabel,
@@ -51,8 +50,8 @@ export interface IntegratedBillModalProps {
   inventory: InventoryItem[]
   savedBillId?: string | null
   isSubmitting?: boolean
-  /** Visible API/mutation failure (e.g. insufficient stock). */
-  errorMessage?: string | null
+  /** When true, only Cash/Card can be queued offline. */
+  isOffline?: boolean
   onClose: () => void
   onSubmit: (payload: IntegratedBillSubmitPayload) => void
 }
@@ -123,7 +122,7 @@ export function IntegratedBillModal({
   inventory,
   savedBillId = null,
   isSubmitting = false,
-  errorMessage = null,
+  isOffline = false,
   onClose,
   onSubmit,
 }: IntegratedBillModalProps) {
@@ -265,10 +264,6 @@ export function IntegratedBillModal({
         </div>
 
         <div className="clinical-print-no-print flex-1 space-y-4 overflow-y-auto px-4 py-4">
-          {errorMessage ? (
-            <StatusBanner message={errorMessage} tone="error" />
-          ) : null}
-
           <div className="rounded-md border border-border bg-canvas px-3 py-2 text-sm text-ink-secondary">
             <p className="font-medium text-ink">{patient.fullName}</p>
             <p className="text-sm text-muted">
@@ -372,12 +367,28 @@ export function IntegratedBillModal({
                 }
                 className={`mt-1 ${fieldClass}`}
               >
-                {PAYMENT_MODES.map((mode) => (
-                  <option key={mode.value} value={mode.value}>
-                    {mode.label}
-                  </option>
-                ))}
+                {PAYMENT_MODES.map((mode) => {
+                  const offlineBlocked =
+                    isOffline &&
+                    (mode.value === 'BANK_TRANSFER' || mode.value === 'LANKA_QR')
+                  return (
+                    <option
+                      key={mode.value}
+                      value={mode.value}
+                      disabled={offlineBlocked}
+                    >
+                      {mode.label}
+                      {offlineBlocked ? ' (online only)' : ''}
+                    </option>
+                  )
+                })}
               </select>
+              {isOffline ? (
+                <span className="mt-1 block text-[11px] font-normal text-muted">
+                  Offline: Cash and Card can be queued. Bank transfer and LankaQR
+                  need a connection.
+                </span>
+              ) : null}
             </label>
             <label className="text-xs font-medium text-ink-secondary">
               Paid amount (Rs.)
@@ -524,8 +535,20 @@ export function IntegratedBillModal({
           </button>
           <button
             type="button"
-            disabled={isSubmitting}
+            disabled={
+              isSubmitting ||
+              (isOffline &&
+                paymentMode !== 'CASH' &&
+                paymentMode !== 'CARD')
+            }
             onClick={() => {
+              if (
+                isOffline &&
+                paymentMode !== 'CASH' &&
+                paymentMode !== 'CARD'
+              ) {
+                return
+              }
               onSubmit({
                 ...draft,
                 consultationId: consultation.id,

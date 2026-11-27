@@ -24,9 +24,11 @@ import {
   registerPatient,
   updatePatient,
 } from '../services/clinicService'
+import { mutateOrEnqueue } from '../services/offlineSyncService'
 import type { Patient } from '../types/clinic'
 import type { UpdatePatientInput } from '../types/clinicApi'
 import { notifyStatus as setStatus } from '../utils/notify'
+import { patchPatientInCaches } from '../utils/offlineOptimisticCache'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 const PAGE_SIZE = 20
@@ -47,7 +49,6 @@ export function PatientsPage() {
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
   const [queuePatient, setQueuePatient] = useState<Patient | null>(null)
   const [editPatient, setEditPatient] = useState<Patient | null>(null)
-  const [editError, setEditError] = useState<string | null>(null)
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -101,15 +102,27 @@ export function PatientsPage() {
 
   const registerMutation = useMutation({
     mutationFn: (payload: RegisterPatientPayload) =>
-      registerPatient(TENANT_ID, payload),
-    onSuccess: async (patient) => {
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: { opType: 'registerPatient', input: payload },
+        execute: () => registerPatient(TENANT_ID, payload),
+      }),
+    onSuccess: async (result, payload) => {
       setIsRegisterOpen(false)
       await queryClient.invalidateQueries({
         queryKey: ['patients-directory', TENANT_ID],
       })
-      setSelectedId(patient.id)
+      if (result.outcome === 'queued') {
+        setStatus(
+          'Patient saved offline',
+          'success',
+          `${payload.fullName} will sync when you are back online.`,
+        )
+        return
+      }
+      setSelectedId(result.data.id)
       setStatus(
-        `Registered ${patient.fullName} (${patient.clinicPatientCode}).`,
+        `Registered ${result.data.fullName} (${result.data.clinicPatientCode}).`,
         'success',
       )
     },
@@ -122,15 +135,36 @@ export function PatientsPage() {
   })
 
   const addToQueueMutation = useMutation({
-    mutationFn: (payload: AddToQueuePayload) => addToQueue(TENANT_ID, payload),
-    onSuccess: async (entry) => {
+    mutationFn: (payload: AddToQueuePayload) =>
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'addToQueue',
+          input: payload,
+          localTempId: `local_${crypto.randomUUID()}`,
+        },
+        execute: () => addToQueue(TENANT_ID, payload),
+      }),
+    onSuccess: async (result) => {
       setQueuePatient(null)
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ['patient-profile', TENANT_ID, entry.patientId],
-        }),
         queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
+        queryClient.invalidateQueries({
+          queryKey: ['patients-directory', TENANT_ID],
+        }),
       ])
+      if (result.outcome === 'queued') {
+        setStatus(
+          'Added to queue offline',
+          'success',
+          'Waiting to sync — token will be assigned when online.',
+        )
+        return
+      }
+      const entry = result.data
+      await queryClient.invalidateQueries({
+        queryKey: ['patient-profile', TENANT_ID, entry.patientId],
+      })
       setStatus(
         'Added to today’s queue',
         'success',
@@ -147,13 +181,51 @@ export function PatientsPage() {
 
   const editPatientMutation = useMutation({
     mutationFn: (input: { patientId: string; patch: UpdatePatientInput }) =>
-      updatePatient(TENANT_ID, input.patientId, input.patch),
-    onSuccess: async (patient) => {
-      setEditError(null)
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'updatePatient',
+          patientId: input.patientId,
+          input: input.patch,
+        },
+        execute: () => updatePatient(TENANT_ID, input.patientId, input.patch),
+      }),
+    onSuccess: async (result, input) => {
       setEditPatient(null)
+      if (result.outcome === 'queued') {
+        patchPatientInCaches(queryClient, TENANT_ID, input.patientId, input.patch)
+        queryClient.setQueryData(
+          ['patients-directory', TENANT_ID],
+          (current: unknown) => {
+            if (
+              !current ||
+              typeof current !== 'object' ||
+              !('items' in current) ||
+              !Array.isArray((current as { items: unknown }).items)
+            ) {
+              return current
+            }
+            const page = current as {
+              items: Array<{ id: string } & Record<string, unknown>>
+            }
+            return {
+              ...page,
+              items: page.items.map((row) =>
+                row.id === input.patientId ? { ...row, ...input.patch } : row,
+              ),
+            }
+          },
+        )
+        setStatus(
+          'Patient saved offline',
+          'success',
+          'Profile changes updated locally (pending sync).',
+        )
+        return
+      }
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: ['patient-profile', TENANT_ID, patient.id],
+          queryKey: ['patient-profile', TENANT_ID, input.patientId],
         }),
         queryClient.invalidateQueries({
           queryKey: ['patients-directory', TENANT_ID],
@@ -163,11 +235,14 @@ export function PatientsPage() {
       setStatus(
         'Patient updated',
         'success',
-        `Saved profile changes for ${patient.fullName}.`,
+        `Saved profile changes for ${result.data.fullName}.`,
       )
     },
     onError: (error: unknown) => {
-      setEditError(toUserFacingMessage(error, "Couldn't update the patient."))
+      setStatus(
+        toUserFacingMessage(error, "Couldn't update the patient."),
+        'error',
+      )
     },
   })
 
@@ -327,7 +402,6 @@ export function PatientsPage() {
               hideRevenue={hideRevenue}
               onAddToQueue={() => setQueuePatient(profileQuery.data.patient)}
               onEditPatient={() => {
-                setEditError(null)
                 setEditPatient(profileQuery.data.patient)
               }}
               onPrint={() => {
@@ -370,19 +444,16 @@ export function PatientsPage() {
         patient={editPatient}
         canEditClinicalFactors={canEditClinicalFactors}
         isSubmitting={editPatientMutation.isPending}
-        errorMessage={editError}
         onClose={() => {
           if (editPatientMutation.isPending) {
             return
           }
           setEditPatient(null)
-          setEditError(null)
         }}
         onSave={(patch) => {
           if (!editPatient) {
             return
           }
-          setEditError(null)
           editPatientMutation.mutate({
             patientId: editPatient.id,
             patch,

@@ -1,5 +1,5 @@
+import { useEffect } from 'react'
 import { SubscriptionBillingPanel } from '../components/subscription/SubscriptionBillingPanel'
-import { StatusBanner } from '../components/ui/StatusBanner'
 import {
   useCreateSubscriptionCheckout,
   useCurrentSubscription,
@@ -25,16 +25,18 @@ export function SubscriptionPage() {
   const isBusy =
     bankTransferMutation.isPending || checkoutMutation.isPending
 
-  const loadError = subscriptionQuery.error
-    ? toUserFacingMessage(
+  useEffect(() => {
+    if (!subscriptionQuery.error) return
+    notify.error(
+      toUserFacingMessage(
         subscriptionQuery.error,
         "Couldn't load subscription details.",
-      )
-    : undefined
+      ),
+    )
+  }, [subscriptionQuery.error])
 
   return (
     <main className="cp-page">
-      {loadError ? <StatusBanner message={loadError} tone="error" /> : null}
       <SubscriptionBillingPanel
         subscription={subscriptionQuery.data}
         plans={plansQuery.data ?? []}

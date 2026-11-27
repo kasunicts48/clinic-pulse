@@ -11,16 +11,12 @@ import {
   subscriptionPaymentStatusLabel,
   subscriptionStatusLabel,
 } from '../../utils/displayLabels'
-import { StatusBanner } from '../ui/StatusBanner'
-
 export interface SubscriptionBillingPanelProps {
   subscription?: ClinicSubscription
   plans: SubscriptionPlan[]
   payments: SubscriptionPayment[]
   invoices: SubscriptionInvoice[]
   isBusy?: boolean
-  errorMessage?: string
-  statusMessage?: string
   onSubmitBankTransfer: (input: {
     planCode: string
     amount: number
@@ -50,8 +46,6 @@ export function SubscriptionBillingPanel({
   payments,
   invoices,
   isBusy,
-  errorMessage,
-  statusMessage,
   onSubmitBankTransfer,
   onCreateCheckout,
 }: SubscriptionBillingPanelProps) {
@@ -100,13 +94,6 @@ export function SubscriptionBillingPanel({
               )}
             </p>
           </div>
-        ) : null}
-
-        {errorMessage ? (
-          <StatusBanner message={errorMessage} tone="error" />
-        ) : null}
-        {statusMessage ? (
-          <StatusBanner message={statusMessage} tone="success" />
         ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">

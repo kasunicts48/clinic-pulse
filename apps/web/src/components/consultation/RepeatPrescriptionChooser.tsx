@@ -1,13 +1,10 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { PrescriptionItem } from '../../types/clinic'
 import type { PastPrescriptionSnapshot } from '../../types/clinicApi'
-import { StatusBanner } from '../ui/StatusBanner'
-
 export interface RepeatPrescriptionChooserProps {
   open: boolean
   prescriptions: PastPrescriptionSnapshot[]
   isLoading?: boolean
-  errorMessage?: string | null
   onClose: () => void
   onApply: (input: {
     snapshot: PastPrescriptionSnapshot
@@ -66,7 +63,6 @@ export function RepeatPrescriptionChooser({
   open,
   prescriptions,
   isLoading = false,
-  errorMessage = null,
   onClose,
   onApply,
 }: RepeatPrescriptionChooserProps) {
@@ -292,13 +288,6 @@ export function RepeatPrescriptionChooser({
                 </label>
               </div>
             )}
-            {errorMessage ? (
-              <StatusBanner
-                className="mt-3"
-                message={errorMessage}
-                tone="error"
-              />
-            ) : null}
           </div>
         </div>
 

@@ -15,7 +15,6 @@ export interface PatientHistoryDrawerProps {
   /** When true, doctor/admin can edit allergies & chronic conditions. */
   canEditClinicalFactors?: boolean
   isSavingClinicalFactors?: boolean
-  clinicalFactorsError?: string | null
   onSaveClinicalFactors?: (input: {
     allergies: string[]
     chronicConditions: string[]
@@ -63,7 +62,6 @@ export function PatientHistoryDrawer({
   onClose,
   canEditClinicalFactors = false,
   isSavingClinicalFactors = false,
-  clinicalFactorsError = null,
   onSaveClinicalFactors,
 }: PatientHistoryDrawerProps) {
   const titleId = useId()
@@ -208,9 +206,6 @@ export function PatientHistoryDrawer({
                   placeholder="Search hypertension, asthma, diabetes…"
                   onChange={setChronicDraft}
                 />
-                {clinicalFactorsError ? (
-                  <p className="text-xs text-danger">{clinicalFactorsError}</p>
-                ) : null}
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"

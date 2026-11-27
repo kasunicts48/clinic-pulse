@@ -320,7 +320,7 @@ export function DispensingPanel({
                     onSelectQueueEntry?.(job.queueEntry.id)
                     setSubstitutingItemId(null)
                     setSubstituteInventoryId('')
-                    setSubstituteReason('')
+                    setSubstituteReasonOption('')
                   }}
                   className={`w-full cursor-pointer px-4 py-3 text-left text-sm transition duration-200 active:scale-[0.99] ${
                     selected

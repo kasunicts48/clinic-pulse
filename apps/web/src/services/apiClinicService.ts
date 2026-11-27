@@ -630,6 +630,9 @@ export async function createBill(
       paymentStatus: input.paymentStatus,
       paymentMode: input.paymentMode,
       paidAmount: input.paidAmount ?? 0,
+      ...(input.substitutions && input.substitutions.length > 0
+        ? { substitutions: input.substitutions }
+        : {}),
     }),
   })
   return result.bill

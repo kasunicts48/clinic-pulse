@@ -32,6 +32,7 @@ import {
   updateQueueVitals,
 } from '../services/clinicService'
 import { getActiveTenantId } from '../services/authService'
+import { mutateOrEnqueue } from '../services/offlineSyncService'
 import { useConfirm } from '../hooks/useConfirm'
 import {
   isAssistantEffectiveRole,
@@ -43,8 +44,14 @@ import {
   visitTypeLabel,
 } from '../utils/displayLabels'
 import { notifyStatus as setStatus } from '../utils/notify'
+import {
+  patchPatientInCaches,
+  patchTodayQueueStatus,
+  patchTodayQueueVitals,
+} from '../utils/offlineOptimisticCache'
 import { toUserFacingMessage } from '../utils/userFacingError'
 import { resolvePreviousVitals } from '../utils/vitals'
+import { isOfflineQueueStatusAllowed } from '../types/offlineSync'
 
 const EMPTY_COUNTS: QueueStatusCounts = {
   WAITING: 0,
@@ -76,9 +83,6 @@ export function QueuePage({
   const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
   const canEditClinicalFactors =
     sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
-  const [clinicalFactorsError, setClinicalFactorsError] = useState<string | null>(
-    null,
-  )
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
   const clinicQueryKey = ['clinic', TENANT_ID] as const
@@ -126,10 +130,23 @@ export function QueuePage({
 
   const registerMutation = useMutation({
     mutationFn: (payload: RegisterPatientPayload) =>
-      registerPatient(TENANT_ID, payload),
-    onSuccess: async (patient) => {
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: { opType: 'registerPatient', input: payload },
+        execute: () => registerPatient(TENANT_ID, payload),
+      }),
+    onSuccess: async (result, payload) => {
       setIsRegisterOpen(false)
       await queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] })
+      if (result.outcome === 'queued') {
+        setStatus(
+          'Patient saved offline',
+          'success',
+          `${payload.fullName} will sync when you are back online.`,
+        )
+        return
+      }
+      const patient = result.data
       setStatus(
         `Registered ${patient.fullName} (${patient.clinicPatientCode}).`,
         'success',
@@ -144,13 +161,31 @@ export function QueuePage({
   })
 
   const addToQueueMutation = useMutation({
-    mutationFn: (payload: AddToQueuePayload) => addToQueue(TENANT_ID, payload),
-    onSuccess: async (entry) => {
+    mutationFn: (payload: AddToQueuePayload) =>
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'addToQueue',
+          input: payload,
+          localTempId: `local_${crypto.randomUUID()}`,
+        },
+        execute: () => addToQueue(TENANT_ID, payload),
+      }),
+    onSuccess: async (result) => {
       setQueuePatient(null)
       await Promise.all([
         invalidateQueue(),
         queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] }),
       ])
+      if (result.outcome === 'queued') {
+        setStatus(
+          'Added to queue offline',
+          'success',
+          `Waiting to sync — token will be assigned when online.`,
+        )
+        return
+      }
+      const entry = result.data
       setStatus(
         `Added ${entry.patient.fullName} as ${entry.tokenNumber} (${visitTypeLabel(entry.visitType)}).`,
         'success',
@@ -172,9 +207,39 @@ export function QueuePage({
       queueEntryId: string
       status: QueueStatus
       tokenNumber: string
-    }) => updateQueueStatus(TENANT_ID, queueEntryId, status),
-    onSuccess: async (entry) => {
+    }) => {
+      if (!isOfflineQueueStatusAllowed(status)) {
+        return updateQueueStatus(TENANT_ID, queueEntryId, status).then(
+          (data) => ({ outcome: 'synced' as const, data }),
+        )
+      }
+      return mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'updateQueueStatus',
+          queueEntryId,
+          status,
+        },
+        execute: () => updateQueueStatus(TENANT_ID, queueEntryId, status),
+      })
+    },
+    onSuccess: async (result, variables) => {
+      if (result.outcome === 'queued') {
+        patchTodayQueueStatus(
+          queryClient,
+          TENANT_ID,
+          variables.queueEntryId,
+          variables.status,
+        )
+        setStatus(
+          'Queue status saved offline',
+          'success',
+          `${variables.tokenNumber} → ${queueStatusLabel(variables.status)} (pending sync).`,
+        )
+        return
+      }
       await invalidateQueue()
+      const entry = result.data
       setStatus(
         'Queue status updated',
         'success',
@@ -195,27 +260,61 @@ export function QueuePage({
       allergies: string[]
       chronicConditions: string[]
     }) =>
-      updatePatient(TENANT_ID, input.patientId, {
-        allergies: input.allergies,
-        chronicConditions: input.chronicConditions,
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'updatePatient',
+          patientId: input.patientId,
+          input: {
+            allergies: input.allergies,
+            chronicConditions: input.chronicConditions,
+          },
+        },
+        execute: () =>
+          updatePatient(TENANT_ID, input.patientId, {
+            allergies: input.allergies,
+            chronicConditions: input.chronicConditions,
+          }),
       }),
-    onSuccess: async (patient) => {
-      setClinicalFactorsError(null)
-      setHistoryPatient(patient)
+    onSuccess: async (result, input) => {
+      if (result.outcome === 'queued') {
+        patchPatientInCaches(queryClient, TENANT_ID, input.patientId, {
+          allergies: input.allergies,
+          chronicConditions: input.chronicConditions,
+        })
+        setHistoryPatient((prev) =>
+          prev && prev.id === input.patientId
+            ? {
+                ...prev,
+                allergies: input.allergies,
+                chronicConditions: input.chronicConditions,
+              }
+            : prev,
+        )
+        setStatus(
+          'Clinical factors saved offline',
+          'success',
+          'Allergies and chronic conditions updated locally (pending sync).',
+        )
+        return
+      }
       await queryClient.invalidateQueries({ queryKey: queueQueryKey })
       if (debouncedQuery) {
         await queryClient.invalidateQueries({
           queryKey: patientsSearchKey(debouncedQuery),
         })
       }
+      const patient = result.data
+      setHistoryPatient(patient)
       setStatus(
         `Updated allergies and chronic conditions for ${patient.fullName}.`,
         'success',
       )
     },
     onError: (error: unknown) => {
-      setClinicalFactorsError(
+      setStatus(
         toUserFacingMessage(error, "Couldn't update clinical factors."),
+        'error',
       )
     },
   })
@@ -228,13 +327,37 @@ export function QueuePage({
       queueEntryId: string
       vitals: Vitals
       tokenNumber: string
-    }) => updateQueueVitals(TENANT_ID, queueEntryId, vitals),
-    onSuccess: async (entry) => {
+    }) =>
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'updateQueueVitals',
+          queueEntryId,
+          vitals,
+        },
+        execute: () => updateQueueVitals(TENANT_ID, queueEntryId, vitals),
+      }),
+    onSuccess: async (result, variables) => {
+      setVitalsEntry(null)
+      if (result.outcome === 'queued') {
+        patchTodayQueueVitals(
+          queryClient,
+          TENANT_ID,
+          variables.queueEntryId,
+          variables.vitals,
+        )
+        setStatus(
+          'Vitals saved offline',
+          'success',
+          `Intake vitals for ${variables.tokenNumber} updated locally (pending sync).`,
+        )
+        return
+      }
       await Promise.all([
         invalidateQueue(),
         queryClient.invalidateQueries({ queryKey: ['patients', TENANT_ID] }),
       ])
-      setVitalsEntry(null)
+      const entry = result.data
       setStatus(
         'Vitals saved',
         'success',
@@ -276,8 +399,12 @@ export function QueuePage({
           tokenNumber: entry.tokenNumber,
         },
         {
-          onSuccess: (updated) => {
-            onOpenConsultation?.(updated.id)
+          onSuccess: (result) => {
+            if (result.outcome === 'synced') {
+              onOpenConsultation?.(result.data.id)
+              return
+            }
+            onOpenConsultation?.(entry.id)
           },
         },
       )
@@ -443,17 +570,14 @@ export function QueuePage({
         open={historyPatient !== null}
         patient={historyPatient}
         onClose={() => {
-          setClinicalFactorsError(null)
           setHistoryPatient(null)
         }}
         canEditClinicalFactors={canEditClinicalFactors}
         isSavingClinicalFactors={updateClinicalFactorsMutation.isPending}
-        clinicalFactorsError={clinicalFactorsError}
         onSaveClinicalFactors={(input) => {
           if (!historyPatient) {
             return
           }
-          setClinicalFactorsError(null)
           updateClinicalFactorsMutation.mutate({
             patientId: historyPatient.id,
             allergies: input.allergies,

@@ -16,6 +16,7 @@ import {
   listInventory,
   updatePrescriptionTemplate,
 } from '../services/clinicService'
+import { mutateOrEnqueue } from '../services/offlineSyncService'
 import type { PrescriptionItem, PrescriptionTemplate } from '../types/clinic'
 import { buildMedicineSuggestions } from '../utils/prescriptionMedicines'
 import {
@@ -108,19 +109,34 @@ export function TemplatesPage() {
   }
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      createPrescriptionTemplate(TENANT_ID, {
+    mutationFn: () => {
+      const input = {
         name: name.trim(),
         conditionTag: 'General',
         defaultDiagnosis: diagnosis.trim() || name.trim(),
         items: toTemplateItemPayload(items),
-      }),
-    onSuccess: async (template) => {
+      }
+      return mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: { opType: 'createPrescriptionTemplate', input },
+        execute: () => createPrescriptionTemplate(TENANT_ID, input),
+      })
+    },
+    onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
+      if (result.outcome === 'queued') {
+        setStatus(
+          'Quick prescription saved offline',
+          'success',
+          'Template will sync when you are back online.',
+        )
+        resetEditor()
+        return
+      }
       setStatus(
         'Quick prescription created',
         'success',
-        `“${template.name}” saved with ${template.items.length} medicine(s).`,
+        `“${result.data.name}” saved with ${result.data.items.length} medicine(s).`,
       )
       resetEditor()
     },
@@ -137,19 +153,39 @@ export function TemplatesPage() {
       if (!editingId) {
         throw new Error('No template selected')
       }
-      return updatePrescriptionTemplate(TENANT_ID, editingId, {
+      const templateId = editingId
+      const input = {
         name: name.trim(),
         conditionTag: 'General',
         defaultDiagnosis: diagnosis.trim() || name.trim(),
         items: toTemplateItemPayload(items),
+      }
+      return mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'updatePrescriptionTemplate',
+          templateId,
+          input,
+        },
+        execute: () =>
+          updatePrescriptionTemplate(TENANT_ID, templateId, input),
       })
     },
-    onSuccess: async (template) => {
+    onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
+      if (result.outcome === 'queued') {
+        setStatus(
+          'Quick prescription saved offline',
+          'success',
+          'Template changes will sync when you are back online.',
+        )
+        resetEditor()
+        return
+      }
       setStatus(
         'Quick prescription updated',
         'success',
-        `Saved changes to “${template.name}”.`,
+        `Saved changes to “${result.data.name}”.`,
       )
       resetEditor()
     },
@@ -164,12 +200,31 @@ export function TemplatesPage() {
   const deleteMutation = useMutation({
     mutationFn: ({
       templateId,
+      templateName,
     }: {
       templateId: string
       templateName: string
-    }) => deletePrescriptionTemplate(TENANT_ID, templateId),
-    onSuccess: async (_data, variables) => {
+    }) =>
+      mutateOrEnqueue({
+        tenantId: TENANT_ID,
+        payload: {
+          opType: 'deletePrescriptionTemplate',
+          templateId,
+          templateName,
+        },
+        execute: () => deletePrescriptionTemplate(TENANT_ID, templateId),
+      }),
+    onSuccess: async (result, variables) => {
       await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
+      if (result.outcome === 'queued') {
+        setStatus(
+          'Quick prescription deleted offline',
+          'success',
+          `“${variables.templateName}” will be removed on the server when online.`,
+        )
+        resetEditor()
+        return
+      }
       setStatus(
         'Quick prescription deleted',
         'success',

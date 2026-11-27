@@ -4,15 +4,12 @@ import {
   suggestTemplateName,
   summarizeMedicineLines,
 } from '../../utils/prescriptionTemplates'
-import { StatusBanner } from '../ui/StatusBanner'
-
 export interface SaveQuickPrescriptionModalProps {
   open: boolean
   itemCount: number
   medicineNames?: string[]
   chartDiagnosis?: string
   isSubmitting?: boolean
-  errorMessage?: string | null
   onClose: () => void
   onSave: (input: {
     name: string
@@ -27,7 +24,6 @@ export function SaveQuickPrescriptionModal({
   medicineNames = [],
   chartDiagnosis = '',
   isSubmitting = false,
-  errorMessage = null,
   onClose,
   onSave,
 }: SaveQuickPrescriptionModalProps) {
@@ -202,10 +198,6 @@ export function SaveQuickPrescriptionModal({
             >
               Fill from chart diagnosis
             </button>
-          ) : null}
-
-          {errorMessage ? (
-            <StatusBanner message={errorMessage} tone="error" />
           ) : null}
 
           <div className="flex justify-end gap-2 pt-1">

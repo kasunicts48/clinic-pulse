@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { AppShell, type AppNavId } from './components/layout/AppShell'
+import { ConnectionStatusChip } from './components/sync/ConnectionStatusChip'
+import { OfflineSyncBanner } from './components/sync/OfflineSyncBanner'
 import { SubscriptionStatusBanner } from './components/subscription/SubscriptionStatusBanner'
 import { ThemeToggle } from './components/layout/ThemeToggle'
 import { AppToaster } from './components/ui/AppToaster'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { ConfirmProvider } from './hooks/useConfirm'
+import { useOfflineSync } from './hooks/useOfflineSync'
 import {
   isAssistantEffectiveRole,
   RolePreviewProvider,
@@ -36,7 +39,7 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
     },
     mutations: {
-      // Pages/components own visible feedback via onError + notify / StatusBanner.
+      // Pages/components own visible feedback via onError + notify toasts.
       // Avoid relying on console-only failure reporting.
       throwOnError: false,
     },
@@ -106,6 +109,7 @@ function AuthenticatedWorkspace() {
   const isSuperAdmin = role === 'SUPER_ADMIN'
   const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
   const tenantId = getActiveTenantId()
+  const offlineSync = useOfflineSync(isSuperAdmin ? null : tenantId)
   const subscriptionQuery = useCurrentSubscription(tenantId)
 
   const clinicQuery = useQuery({
@@ -170,14 +174,41 @@ function AuthenticatedWorkspace() {
       title={meta.title}
       subtitle={meta.subtitle}
       onLogout={logout}
+      headerActions={
+        !isSuperAdmin ? (
+          <ConnectionStatusChip
+            connectionState={offlineSync.connectionState}
+            pendingCount={offlineSync.pendingCount}
+            failedCount={offlineSync.failedCount}
+            isSyncing={offlineSync.isSyncing}
+            onSyncNow={() => {
+              void offlineSync.syncNow()
+            }}
+          />
+        ) : null
+      }
       banner={
-        !isSuperAdmin && view !== 'billing' ? (
+        !isSuperAdmin ? (
           <div className="cp-no-print">
-            <SubscriptionStatusBanner
-              subscription={subscriptionQuery.data}
-              isLoading={subscriptionQuery.isLoading}
-              onManageBilling={() => setView('billing')}
+            <OfflineSyncBanner
+              isOnline={offlineSync.isOnline}
+              isSyncing={offlineSync.isSyncing}
+              pendingCount={offlineSync.pendingCount}
+              failedItems={offlineSync.failedItems}
+              onSyncNow={() => {
+                void offlineSync.syncNow()
+              }}
+              onRetryItem={(itemId) => {
+                void offlineSync.retryItem(itemId)
+              }}
             />
+            {view !== 'billing' ? (
+              <SubscriptionStatusBanner
+                subscription={subscriptionQuery.data}
+                isLoading={subscriptionQuery.isLoading}
+                onManageBilling={() => setView('billing')}
+              />
+            ) : null}
           </div>
         ) : null
       }

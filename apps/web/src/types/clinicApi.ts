@@ -128,6 +128,15 @@ export type CreateSubstitutionLogEntryInput = {
   substitutedByRole: UserRole
 }
 
+export type FinalizeDispenseSubstitutionInput = {
+  prescriptionItemId: string
+  substitutedMedicineName: string
+  substitutedGenericName?: string
+  substitutedStrength?: string
+  reason: string
+  substitutedByRole: UserRole
+}
+
 export type CreateBillInput = {
   consultationId: string
   patientId: string
@@ -137,6 +146,8 @@ export type CreateBillInput = {
   paymentStatus?: PaymentStatus
   paymentMode: PaymentMode
   paidAmount?: number
+  /** Applied atomically inside finalize-dispense when provided. */
+  substitutions?: FinalizeDispenseSubstitutionInput[]
 }
 
 export type DispensingJob = {

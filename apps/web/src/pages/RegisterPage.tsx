@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { BrandMark } from '../components/layout/BrandMark'
 import { PasswordInput } from '../components/ui/PasswordInput'
-import { StatusBanner } from '../components/ui/StatusBanner'
 import { useAuth } from '../hooks/useAuth'
+import { notify } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 export interface RegisterPageProps {
@@ -12,7 +12,6 @@ export interface RegisterPageProps {
 export function RegisterPage({ onGoLogin }: RegisterPageProps) {
   const { register } = useAuth()
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
   const [form, setForm] = useState({
     clinicName: '',
     address: '',
@@ -31,7 +30,6 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    setError('')
     setPending(true)
     try {
       await register({
@@ -46,7 +44,7 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
         doctorSlmcNumber: form.doctorSlmcNumber || undefined,
       })
     } catch (err) {
-      setError(
+      notify.error(
         toUserFacingMessage(
           err,
           "Couldn't register the clinic. Please check the form and try again.",
@@ -159,16 +157,6 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
             onChange={(e) => setField('password', e.target.value)}
             hint="At least 8 characters, include a letter and a number."
           />
-
-          {error ? (
-            <div className="sm:col-span-2">
-              <StatusBanner
-                message={error}
-                tone="error"
-                onDismiss={() => setError('')}
-              />
-            </div>
-          ) : null}
 
           <button
             type="submit"
