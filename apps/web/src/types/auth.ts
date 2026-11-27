@@ -7,6 +7,8 @@ export interface AuthUser {
   role: UserRole
   tenantId: string | null
   slmcNumber?: string | null
+  /** When true, this assistant cannot see clinic revenue totals. */
+  restrictRevenue?: boolean
 }
 
 export interface AuthTenantSummary {

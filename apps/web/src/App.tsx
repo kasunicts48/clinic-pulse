@@ -20,6 +20,9 @@ import { QueuePage } from './pages/QueuePage'
 import { RegisterPage } from './pages/RegisterPage'
 import { SubscriptionPage } from './pages/SubscriptionPage'
 import { SuperAdminPage } from './pages/SuperAdminPage'
+import { PatientsPage } from './pages/PatientsPage'
+import { StaffPage } from './pages/StaffPage'
+import { TemplatesPage } from './pages/TemplatesPage'
 import { getActiveTenantId } from './services/authService'
 import { getClinicProfile, getTodayQueue } from './services/clinicService'
 import type { UserRole } from './types/clinic'
@@ -46,12 +49,20 @@ const VIEW_META: Record<
   { title: string; subtitle: string }
 > = {
   queue: {
-    title: 'Queue & Patients',
+    title: 'Queue',
     subtitle: 'Search, register, intake, and live board',
+  },
+  patients: {
+    title: 'Patients',
+    subtitle: 'Directory, profiles, history, and queue actions',
   },
   consultation: {
     title: 'Consultation',
     subtitle: 'Chart, prescribe, and clinical safety checks',
+  },
+  templates: {
+    title: 'Quick prescriptions',
+    subtitle: 'Create and manage multi-medicine templates',
   },
   inventory: {
     title: 'Inventory',
@@ -61,9 +72,13 @@ const VIEW_META: Record<
     title: 'Dispensing',
     subtitle: 'Fill in-house Rx, substitutions, and billing',
   },
+  staff: {
+    title: 'Staff',
+    subtitle: 'Assistants, seats, and visibility settings',
+  },
   summary: {
     title: 'Clinic summary',
-    subtitle: 'Ops metrics, staff settings, and PDPA export',
+    subtitle: 'Ops metrics, stock risk, and PDPA export',
   },
   billing: {
     title: 'Subscription billing',
@@ -117,7 +132,13 @@ function AuthenticatedWorkspace() {
 
   useEffect(() => {
     if (canSeeConsultation) return
-    setView((current) => (current === 'consultation' ? 'queue' : current))
+    setView((current) =>
+      current === 'consultation' ||
+      current === 'templates' ||
+      current === 'staff'
+        ? 'queue'
+        : current,
+    )
     setConsultationEntryId(null)
   }, [canSeeConsultation])
 
@@ -173,6 +194,7 @@ function AuthenticatedWorkspace() {
           }}
         />
       ) : null}
+      {!isSuperAdmin && view === 'patients' ? <PatientsPage /> : null}
       {!isSuperAdmin && canSeeConsultation && view === 'consultation' ? (
         <ConsultationPage
           preferredQueueEntryId={consultationEntryId}
@@ -188,7 +210,14 @@ function AuthenticatedWorkspace() {
           onConsultationFinalized={() => {
             setConsultationEntryId(null)
           }}
+          onOpenTemplates={() => setView('templates')}
         />
+      ) : null}
+      {!isSuperAdmin && canSeeConsultation && view === 'templates' ? (
+        <TemplatesPage />
+      ) : null}
+      {!isSuperAdmin && canSeeConsultation && view === 'staff' ? (
+        <StaffPage />
       ) : null}
       {!isSuperAdmin && view === 'inventory' ? <InventoryPage /> : null}
       {!isSuperAdmin && view === 'dispensing' ? (

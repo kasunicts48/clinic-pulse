@@ -84,7 +84,11 @@ export class PrescriptionsService {
     };
   }
 
-  async getLastPrescriptionForPatient(tenantId: string, patientId: string) {
+  async listPrescriptionHistoryForPatient(
+    tenantId: string,
+    patientId: string,
+    take = 10,
+  ) {
     const patient = await this.prisma.patient.findFirst({
       where: { id: patientId, tenantId },
       select: { id: true },
@@ -93,7 +97,8 @@ export class PrescriptionsService {
       throw new NotFoundException(`Patient '${patientId}' was not found`);
     }
 
-    const consultation = await this.prisma.consultation.findFirst({
+    const limit = Math.min(Math.max(take, 1), 20);
+    const consultations = await this.prisma.consultation.findMany({
       where: {
         tenantId,
         patientId,
@@ -105,10 +110,13 @@ export class PrescriptionsService {
         },
       },
       orderBy: { createdAt: 'desc' },
+      take: limit,
     });
 
-    if (consultation && consultation.prescriptionItems.length > 0) {
-      return {
+    return consultations
+      .filter((consultation) => consultation.prescriptionItems.length > 0)
+      .map((consultation) => ({
+        id: consultation.id,
         patientId,
         tenant_id: tenantId,
         visitDate: consultation.createdAt.toISOString().slice(0, 10),
@@ -116,6 +124,23 @@ export class PrescriptionsService {
         items: consultation.prescriptionItems.map((item) =>
           mapPrescriptionItem(item, tenantId),
         ),
+      }));
+  }
+
+  async getLastPrescriptionForPatient(tenantId: string, patientId: string) {
+    const history = await this.listPrescriptionHistoryForPatient(
+      tenantId,
+      patientId,
+      1,
+    );
+    if (history[0]) {
+      const latest = history[0];
+      return {
+        patientId: latest.patientId,
+        tenant_id: latest.tenant_id,
+        visitDate: latest.visitDate,
+        diagnosis: latest.diagnosis,
+        items: latest.items,
       };
     }
 

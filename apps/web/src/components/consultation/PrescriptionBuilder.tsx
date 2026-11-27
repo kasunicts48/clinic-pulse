@@ -662,7 +662,7 @@ export function PrescriptionBuilder({
   const fieldClass = 'cp-input min-h-9'
 
   return (
-    <section className="cp-card" aria-label="Prescription builder">
+    <section className="cp-card min-w-0 overflow-hidden" aria-label="Prescription builder">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div>
           <h2 className="text-base font-semibold text-ink">Prescription</h2>
@@ -719,8 +719,8 @@ export function PrescriptionBuilder({
                   Item {index + 1}
                 </p>
 
-                <div className="grid grid-cols-1 items-start gap-x-2 gap-y-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[minmax(11rem,2fr)_6.25rem_5rem_4.75rem_minmax(7.5rem,0.9fr)_auto_4.75rem_auto]">
-                  <div className="min-w-0 sm:col-span-2 lg:col-span-2 xl:col-span-1">
+                <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-2">
+                  <div className="min-w-[min(100%,12rem)] flex-[2_1_12rem]">
                     <label htmlFor={medicineId} className={FIELD_LABEL_CLASS}>
                       Medicine
                     </label>
@@ -743,7 +743,7 @@ export function PrescriptionBuilder({
                     </p>
                   </div>
 
-                  <div className="min-w-0">
+                  <div className="w-[6.25rem] shrink-0">
                     <label htmlFor={doseId} className={FIELD_LABEL_CLASS}>
                       Dose
                     </label>
@@ -764,7 +764,7 @@ export function PrescriptionBuilder({
                     />
                   </div>
 
-                  <div className="min-w-0">
+                  <div className="w-[5.5rem] shrink-0">
                     <label htmlFor={freqId} className={FIELD_LABEL_CLASS}>
                       Frequency
                     </label>
@@ -787,7 +787,7 @@ export function PrescriptionBuilder({
                     </select>
                   </div>
 
-                  <div className="min-w-0">
+                  <div className="w-[4.5rem] shrink-0">
                     <label htmlFor={daysId} className={FIELD_LABEL_CLASS}>
                       Days
                     </label>
@@ -805,7 +805,7 @@ export function PrescriptionBuilder({
                     />
                   </div>
 
-                  <div className="min-w-0">
+                  <div className="min-w-[7.5rem] flex-[1_1_7.5rem]">
                     <label htmlFor={mealId} className={FIELD_LABEL_CLASS}>
                       Meal timing
                     </label>
@@ -827,7 +827,7 @@ export function PrescriptionBuilder({
                     </select>
                   </div>
 
-                  <div className="min-w-0 sm:col-span-2 lg:col-span-2 xl:col-span-1">
+                  <div className="min-w-[9.5rem] flex-[1_1_9.5rem]">
                     <p className={FIELD_LABEL_CLASS}>Source</p>
                     <div
                       className="inline-flex min-h-9 w-full max-w-full items-stretch overflow-hidden rounded-xl border border-border bg-canvas p-0.5"
@@ -863,7 +863,7 @@ export function PrescriptionBuilder({
                     </div>
                   </div>
 
-                  <div className="min-w-0">
+                  <div className="w-[4.5rem] shrink-0">
                     <label htmlFor={qtyId} className={FIELD_LABEL_CLASS}>
                       Qty
                     </label>
@@ -881,7 +881,7 @@ export function PrescriptionBuilder({
                     />
                   </div>
 
-                  <div className="min-w-0">
+                  <div className="shrink-0">
                     <p className={FIELD_LABEL_CLASS} aria-hidden="true">
                       Actions
                     </p>

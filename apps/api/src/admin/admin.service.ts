@@ -135,6 +135,9 @@ export class AdminService implements OnModuleInit {
         ...(dto.maxPatients !== undefined
           ? { maxPatients: dto.maxPatients }
           : {}),
+        ...(dto.maxAssistantAccounts !== undefined
+          ? { maxAssistantAccounts: dto.maxAssistantAccounts }
+          : {}),
         ...(dto.trialDays !== undefined ? { trialDays: dto.trialDays } : {}),
         ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
         ...(dto.features !== undefined

@@ -143,16 +143,18 @@ model Tenant {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  tenantId     String?  @map("tenant_id")
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  fullName     String   @map("full_name")
-  role         UserRole
-  slmcNumber   String?  @map("slmc_number")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id               String   @id @default(cuid())
+  tenantId         String?  @map("tenant_id")
+  email            String   @unique
+  passwordHash     String   @map("password_hash")
+  fullName         String   @map("full_name")
+  role             UserRole
+  slmcNumber       String?  @map("slmc_number")
+  /// When true, this assistant cannot see clinic revenue totals.
+  restrictRevenue  Boolean  @default(true) @map("restrict_revenue")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   tenant                Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   consultationsAsDoctor Consultation[]       @relation("ConsultationDoctor")
@@ -209,9 +211,10 @@ model SubscriptionPlan {
   description  String?
   priceMonthly Decimal  @map("price_monthly") @db.Decimal(12, 2)
   currency     String   @default("LKR")
-  maxUsers     Int?     @map("max_users")
-  maxPatients  Int?     @map("max_patients")
-  trialDays    Int      @default(0) @map("trial_days")
+  maxUsers              Int?     @map("max_users")
+  maxPatients           Int?     @map("max_patients")
+  maxAssistantAccounts  Int?     @map("max_assistant_accounts")
+  trialDays             Int      @default(0) @map("trial_days")
   sortOrder    Int      @default(0) @map("sort_order")
   features     Json?
   isActive     Boolean  @default(true) @map("is_active")
@@ -580,6 +583,9 @@ enum AuditAction {
   STOCK_ADJUSTMENT
   SUBSTITUTION
   EXPORT_DATA
+  CREATE_STAFF
+  DEACTIVATE_STAFF
+  ACTIVATE_STAFF
 }
 
 model AuditLog {

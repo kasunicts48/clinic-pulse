@@ -13,6 +13,7 @@ export const DEFAULT_PLANS = [
     currency: 'LKR',
     maxUsers: 3,
     maxPatients: 200,
+    maxAssistantAccounts: 2,
     trialDays: 14,
     sortOrder: 1,
     features: {
@@ -31,6 +32,7 @@ export const DEFAULT_PLANS = [
     currency: 'LKR',
     maxUsers: 2,
     maxPatients: 1500,
+    maxAssistantAccounts: 1,
     trialDays: 0,
     sortOrder: 2,
     features: {
@@ -50,6 +52,7 @@ export const DEFAULT_PLANS = [
     currency: 'LKR',
     maxUsers: 10,
     maxPatients: 10000,
+    maxAssistantAccounts: 5,
     trialDays: 0,
     sortOrder: 3,
     features: {

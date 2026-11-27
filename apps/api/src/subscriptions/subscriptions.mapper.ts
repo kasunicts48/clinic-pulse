@@ -15,6 +15,7 @@ export function mapPlan(plan: SubscriptionPlan) {
     currency: plan.currency,
     maxUsers: plan.maxUsers ?? undefined,
     maxPatients: plan.maxPatients ?? undefined,
+    maxAssistantAccounts: plan.maxAssistantAccounts ?? undefined,
     trialDays: plan.trialDays,
     sortOrder: plan.sortOrder,
     features: plan.features,

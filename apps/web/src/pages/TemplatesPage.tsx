@@ -1,0 +1,408 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import {
+  COMMON_DISPENSARY_MEDICINES,
+  PrescriptionBuilder,
+} from '../components/consultation/PrescriptionBuilder'
+import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
+import { useConfirm } from '../hooks/useConfirm'
+import { useRolePreview } from '../hooks/useRolePreview'
+import { getActiveTenantId } from '../services/authService'
+import {
+  createPrescriptionTemplate,
+  deletePrescriptionTemplate,
+  getPrescriptionTemplates,
+  listDrugCatalog,
+  listInventory,
+  updatePrescriptionTemplate,
+} from '../services/clinicService'
+import type { PrescriptionItem, PrescriptionTemplate } from '../types/clinic'
+import { buildMedicineSuggestions } from '../utils/prescriptionMedicines'
+import {
+  QUICK_PRESCRIPTION_NAME_CHIPS,
+  describeTemplateSummary,
+  toTemplateItemPayload,
+} from '../utils/prescriptionTemplates'
+import { toUserFacingMessage } from '../utils/userFacingError'
+
+type EditorMode = 'idle' | 'create' | 'edit'
+
+function templateToItems(
+  template: PrescriptionTemplate,
+  tenantId: string,
+): PrescriptionItem[] {
+  return template.items.map((item) => ({
+    ...item,
+    id: crypto.randomUUID(),
+    tenant_id: tenantId,
+  }))
+}
+
+export function TemplatesPage() {
+  const confirm = useConfirm()
+  const { sessionRole } = useRolePreview()
+  const queryClient = useQueryClient()
+  const TENANT_ID = getActiveTenantId()
+  const canMutate =
+    sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
+  const templatesQueryKey = ['prescription-templates', TENANT_ID] as const
+
+  const [mode, setMode] = useState<EditorMode>('idle')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [diagnosis, setDiagnosis] = useState('')
+  const [items, setItems] = useState<PrescriptionItem[]>([])
+  const [statusMessage, setStatusMessage] = useState(
+    'Prepare multi-medicine quick prescriptions ahead of clinic.',
+  )
+  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
+
+  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
+    setStatusMessage(message)
+    setStatusTone(tone)
+  }
+
+  const templatesQuery = useQuery({
+    queryKey: templatesQueryKey,
+    queryFn: () => getPrescriptionTemplates(TENANT_ID),
+  })
+
+  const inventoryQuery = useQuery({
+    queryKey: ['inventory', TENANT_ID],
+    queryFn: () => listInventory(TENANT_ID),
+  })
+
+  const drugCatalogQuery = useQuery({
+    queryKey: ['drug-catalog', TENANT_ID],
+    queryFn: () => listDrugCatalog(TENANT_ID),
+    staleTime: 5 * 60_000,
+  })
+
+  const medicines = useMemo(
+    () =>
+      buildMedicineSuggestions({
+        inventory: inventoryQuery.data,
+        catalog: drugCatalogQuery.data,
+        common: COMMON_DISPENSARY_MEDICINES,
+      }),
+    [inventoryQuery.data, drugCatalogQuery.data],
+  )
+
+  const templates = templatesQuery.data ?? []
+  const editingTemplate = templates.find((row) => row.id === editingId) ?? null
+
+  const resetEditor = () => {
+    setMode('idle')
+    setEditingId(null)
+    setName('')
+    setDiagnosis('')
+    setItems([])
+  }
+
+  const startCreate = () => {
+    setMode('create')
+    setEditingId(null)
+    setName('')
+    setDiagnosis('')
+    setItems([])
+  }
+
+  const startEdit = (template: PrescriptionTemplate) => {
+    setMode('edit')
+    setEditingId(template.id)
+    setName(template.name)
+    setDiagnosis(template.defaultDiagnosis)
+    setItems(templateToItems(template, TENANT_ID))
+  }
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      createPrescriptionTemplate(TENANT_ID, {
+        name: name.trim(),
+        conditionTag: 'General',
+        defaultDiagnosis: diagnosis.trim() || name.trim(),
+        items: toTemplateItemPayload(items),
+      }),
+    onSuccess: async (template) => {
+      await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
+      setStatus(
+        `Created quick prescription “${template.name}” (${template.items.length} medicines).`,
+        'success',
+      )
+      resetEditor()
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't create the quick prescription."),
+        'error',
+      )
+    },
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: () => {
+      if (!editingId) {
+        throw new Error('No template selected')
+      }
+      return updatePrescriptionTemplate(TENANT_ID, editingId, {
+        name: name.trim(),
+        conditionTag: 'General',
+        defaultDiagnosis: diagnosis.trim() || name.trim(),
+        items: toTemplateItemPayload(items),
+      })
+    },
+    onSuccess: async (template) => {
+      await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
+      setStatus(`Updated quick prescription “${template.name}”.`, 'success')
+      resetEditor()
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't update the quick prescription."),
+        'error',
+      )
+    },
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: (templateId: string) =>
+      deletePrescriptionTemplate(TENANT_ID, templateId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
+      setStatus('Quick prescription deleted.', 'success')
+      resetEditor()
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't delete the quick prescription."),
+        'error',
+      )
+    },
+  })
+
+  const isSaving = createMutation.isPending || updateMutation.isPending
+  const canSave =
+    canMutate &&
+    name.trim().length >= 2 &&
+    items.length >= 1 &&
+    !isSaving
+
+  return (
+    <div className="cp-page">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="cp-section-sub">
+            Build multi-medicine packs ahead of clinic. Apply them from
+            Consultation.
+          </p>
+        </div>
+        {canMutate ? (
+          <button
+            type="button"
+            className="cp-btn-primary"
+            onClick={startCreate}
+            disabled={mode === 'create'}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New quick prescription
+          </button>
+        ) : (
+          <p className="text-sm text-muted">
+            Only clinic doctors can create or edit templates.
+          </p>
+        )}
+      </div>
+
+      <StatusBanner message={statusMessage} tone={statusTone} />
+
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
+        <section className="cp-card min-w-0">
+          <div className="border-b border-border px-4 py-3">
+            <h2 className="cp-section-title">Saved templates</h2>
+            <p className="cp-section-sub">
+              {templatesQuery.isLoading
+                ? 'Loading…'
+                : `${templates.length} for this clinic`}
+            </p>
+          </div>
+          {templatesQuery.isLoading ? (
+            <p className="px-4 py-6 text-sm text-muted">Loading templates…</p>
+          ) : templates.length === 0 ? (
+            <p className="px-4 py-6 text-sm text-muted">
+              No templates yet. Create one here, or save a chart Rx from
+              Consultation.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {templates.map((template) => {
+                const active = editingId === template.id && mode === 'edit'
+                return (
+                  <li key={template.id}>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(template)}
+                      className={`flex w-full items-start justify-between gap-2 px-4 py-3 text-left transition ${
+                        active
+                          ? 'bg-accent/10'
+                          : 'hover:bg-surface-muted/70'
+                      }`}
+                      aria-pressed={active}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-ink">
+                          {template.name}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted">
+                          {describeTemplateSummary(template)}
+                        </span>
+                        {template.defaultDiagnosis ? (
+                          <span className="mt-1 block truncate text-xs text-ink-secondary">
+                            Dx: {template.defaultDiagnosis}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="cp-card cp-card-pad min-w-0 space-y-4 overflow-x-hidden">
+          {mode === 'idle' ? (
+            <div className="py-10 text-center">
+              <p className="text-sm font-medium text-ink">
+                Select a template or create a new one
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                Add medicines with the same builder used in Consultation.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="cp-section-title">
+                    {mode === 'create'
+                      ? 'New quick prescription'
+                      : `Edit · ${editingTemplate?.name ?? 'Template'}`}
+                  </h2>
+                  <p className="cp-section-sub mt-1">
+                    Name the pack, set defaults, then add medicine lines.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="cp-btn"
+                    disabled={isSaving || deleteMutation.isPending}
+                    onClick={resetEditor}
+                  >
+                    Cancel
+                  </button>
+                  {mode === 'edit' && editingId && canMutate ? (
+                    <button
+                      type="button"
+                      className="cp-btn-danger"
+                      disabled={isSaving || deleteMutation.isPending}
+                      onClick={() => {
+                        void (async () => {
+                          const label = name.trim() || 'this template'
+                          const ok = await confirm({
+                            title: 'Delete quick prescription?',
+                            description: `Remove “${label}” from this clinic. Existing charts are not changed.`,
+                            confirmLabel: 'Delete',
+                            tone: 'danger',
+                          })
+                          if (!ok) return
+                          deleteMutation.mutate(editingId)
+                        })()
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      Delete
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="cp-btn-primary"
+                    disabled={!canSave}
+                    onClick={() => {
+                      if (mode === 'create') {
+                        createMutation.mutate()
+                      } else {
+                        updateMutation.mutate()
+                      }
+                    }}
+                  >
+                    {isSaving
+                      ? 'Saving…'
+                      : mode === 'create'
+                        ? 'Create template'
+                        : 'Save changes'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="cp-label" htmlFor="template-name">
+                    Template name
+                  </label>
+                  <input
+                    id="template-name"
+                    value={name}
+                    disabled={!canMutate || isSaving}
+                    onChange={(event) => setName(event.target.value)}
+                    className="cp-input mt-1"
+                    placeholder="e.g. URTI pack"
+                  />
+                  {canMutate && !isSaving ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {QUICK_PRESCRIPTION_NAME_CHIPS.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          className="cp-chip"
+                          onClick={() => {
+                            setName(chip)
+                            setDiagnosis(
+                              chip.replace(/\s+pack$/i, '').trim(),
+                            )
+                          }}
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <label className="cp-label" htmlFor="template-diagnosis">
+                  Default diagnosis
+                  <span className="font-normal text-muted"> (optional)</span>
+                  <input
+                    id="template-diagnosis"
+                    value={diagnosis}
+                    disabled={!canMutate || isSaving}
+                    onChange={(event) => setDiagnosis(event.target.value)}
+                    className="cp-input mt-1"
+                    placeholder="Filled on apply if chart diagnosis is empty"
+                  />
+                </label>
+              </div>
+
+              <PrescriptionBuilder
+                tenantId={TENANT_ID}
+                items={items}
+                onChange={setItems}
+                medicines={medicines}
+              />
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}

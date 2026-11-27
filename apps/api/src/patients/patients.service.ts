@@ -1,12 +1,15 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditAction, Prisma } from '@prisma/client';
+import { AuditAction, Prisma, QueueStatus, UserRole } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { mapBill } from '../billing/billing.mapper';
 import type { AuditActor } from '../common/types/audit-actor';
 import { PrismaService } from '../prisma/prisma.service';
+import { mapQueueEntry } from '../queue/queue.mapper';
 import { RegisterPatientDto } from './dto/register-patient.dto';
 import { UpdatePatientDto } from './dto/update-patient.dto';
 import { mapPatient, mapVisitRecord } from './patients.mapper';
@@ -18,9 +21,9 @@ export class PatientsService {
     private readonly audit: AuditService,
   ) {}
 
-  async search(tenantId: string, query?: string) {
+  private searchWhere(tenantId: string, query?: string): Prisma.PatientWhereInput {
     const normalized = query?.trim() ?? '';
-    const where: Prisma.PatientWhereInput = {
+    return {
       tenantId,
       ...(normalized
         ? {
@@ -38,9 +41,11 @@ export class PatientsService {
           }
         : {}),
     };
+  }
 
+  async search(tenantId: string, query?: string) {
     const patients = await this.prisma.patient.findMany({
-      where,
+      where: this.searchWhere(tenantId, query),
       include: {
         visitRecords: {
           orderBy: { visitDate: 'desc' },
@@ -51,6 +56,100 @@ export class PatientsService {
     });
 
     return patients.map(mapPatient);
+  }
+
+  async list(
+    tenantId: string,
+    input: { q?: string; page?: number; pageSize?: number },
+  ) {
+    const page = Math.max(1, input.page ?? 1);
+    const pageSize = Math.min(50, Math.max(1, input.pageSize ?? 20));
+    const where = this.searchWhere(tenantId, input.q);
+
+    const [total, patients] = await this.prisma.$transaction([
+      this.prisma.patient.count({ where }),
+      this.prisma.patient.findMany({
+        where,
+        include: {
+          visitRecords: {
+            orderBy: { visitDate: 'desc' },
+            take: 5,
+          },
+        },
+        orderBy: { fullName: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+    ]);
+
+    return {
+      items: patients.map(mapPatient),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  async getProfile(tenantId: string, patientId: string, actor?: AuditActor) {
+    const patient = await this.prisma.patient.findFirst({
+      where: { id: patientId, tenantId },
+      include: {
+        visitRecords: {
+          orderBy: { visitDate: 'desc' },
+        },
+      },
+    });
+
+    if (!patient) {
+      throw new NotFoundException(`Patient '${patientId}' was not found`);
+    }
+
+    const today = this.todayDateOnly();
+    const [queueEntry, bills] = await Promise.all([
+      this.prisma.queueEntry.findFirst({
+        where: {
+          tenantId,
+          patientId,
+          queueDate: today,
+          status: { not: QueueStatus.CANCELLED },
+        },
+        include: {
+          patient: {
+            include: {
+              visitRecords: { orderBy: { visitDate: 'desc' } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.bill.findMany({
+        where: { tenantId, patientId },
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+      }),
+    ]);
+
+    await this.audit.record({
+      tenantId,
+      actorUserId: actor?.userId,
+      actorRole: actor?.role,
+      action: AuditAction.VIEW_PATIENT,
+      entityType: 'Patient',
+      entityId: patient.id,
+      metadata: { operation: 'profile' },
+      ipAddress: actor?.ipAddress,
+    });
+
+    return {
+      patient: mapPatient(patient),
+      todayQueueEntry: queueEntry ? mapQueueEntry(queueEntry) : null,
+      recentBills: bills.map(mapBill),
+    };
+  }
+
+  private todayDateOnly(): Date {
+    const iso = new Date().toISOString().slice(0, 10);
+    return new Date(`${iso}T00:00:00.000Z`);
   }
 
   async register(tenantId: string, dto: RegisterPatientDto, actor?: AuditActor) {
@@ -129,6 +228,16 @@ export class PatientsService {
     });
     if (!existing) {
       throw new NotFoundException(`Patient '${patientId}' was not found`);
+    }
+
+    const isAssistant = actor?.role === UserRole.CLINIC_ASSISTANT;
+    if (
+      isAssistant &&
+      (dto.allergies !== undefined || dto.chronicConditions !== undefined)
+    ) {
+      throw new ForbiddenException(
+        'Assistants cannot update allergies or chronic conditions',
+      );
     }
 
     if (dto.nic !== undefined && dto.nic !== null && dto.nic.trim()) {

@@ -1,11 +1,14 @@
 import {
   ChevronsLeftRight,
   ClipboardList,
+  ClipboardPlus,
   LayoutDashboard,
   Package,
   Pill,
   Shield,
   Stethoscope,
+  UserCog,
+  Users,
   Wallet,
 } from 'lucide-react'
 import {
@@ -18,9 +21,12 @@ import { BrandMark } from './BrandMark'
 
 export type AppNavId =
   | 'queue'
+  | 'patients'
   | 'consultation'
+  | 'templates'
   | 'inventory'
   | 'dispensing'
+  | 'staff'
   | 'summary'
   | 'billing'
   | 'super-admin'
@@ -47,12 +53,18 @@ function NavIcon({ id }: { id: AppNavId }) {
   switch (id) {
     case 'queue':
       return <ClipboardList className={className} aria-hidden />
+    case 'patients':
+      return <Users className={className} aria-hidden />
     case 'consultation':
       return <Stethoscope className={className} aria-hidden />
+    case 'templates':
+      return <ClipboardPlus className={className} aria-hidden />
     case 'inventory':
       return <Package className={className} aria-hidden />
     case 'dispensing':
       return <Pill className={className} aria-hidden />
+    case 'staff':
+      return <UserCog className={className} aria-hidden />
     case 'summary':
       return <LayoutDashboard className={className} aria-hidden />
     case 'billing':
@@ -145,11 +157,14 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { effectiveRole } = useRolePreview()
   const isSuperAdmin = role === 'SUPER_ADMIN'
-  // Consultation is doctor-level UI (assistants / assistant preview cannot open it).
+  // Consultation + Templates are doctor-level UI (assistants / assistant preview cannot open them).
   const canSeeConsultation = !isAssistantEffectiveRole(effectiveRole)
+  const canSeeTemplates = canSeeConsultation
+  const canSeeStaff = canSeeConsultation
 
   const clinicalItems: AppNavItem[] = [
-    { id: 'queue', label: 'Queue & Patients', hint: 'Reception board' },
+    { id: 'queue', label: 'Queue', hint: 'Reception board' },
+    { id: 'patients', label: 'Patients', hint: 'Directory & profiles' },
     ...(canSeeConsultation
       ? ([
           {
@@ -164,6 +179,24 @@ export function AppSidebar({
 
   const opsItems: AppNavItem[] = [
     { id: 'inventory', label: 'Inventory', hint: 'Stock & batches' },
+    ...(canSeeTemplates
+      ? ([
+          {
+            id: 'templates',
+            label: 'Quick prescriptions',
+            hint: 'Template workshop',
+          },
+        ] as const)
+      : []),
+    ...(canSeeStaff
+      ? ([
+          {
+            id: 'staff',
+            label: 'Staff',
+            hint: 'Assistants & access',
+          },
+        ] as const)
+      : []),
     { id: 'summary', label: 'Summary', hint: 'Ops & export' },
     { id: 'billing', label: 'Billing', hint: 'Subscription' },
   ]

@@ -1,4 +1,5 @@
 import type {
+  BillRecord,
   ConsultationRecord,
   InventoryItem,
   Patient,
@@ -11,6 +12,19 @@ import type {
   VisitType,
   Vitals,
 } from './clinic'
+
+export type PatientDirectoryPage = {
+  items: Patient[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+export type PatientProfile = {
+  patient: Patient
+  todayQueueEntry: QueueEntry | null
+  recentBills: BillRecord[]
+}
 
 export type RegisterPatientInput = Omit<
   Patient,
@@ -51,6 +65,11 @@ export type LastPrescriptionSnapshot = {
   visitDate: string
   diagnosis: string
   items: PrescriptionItem[]
+}
+
+/** Past consultation Rx for the repeat chooser (tenant-scoped). */
+export type PastPrescriptionSnapshot = LastPrescriptionSnapshot & {
+  id: string
 }
 
 export type SaveConsultationInput = {

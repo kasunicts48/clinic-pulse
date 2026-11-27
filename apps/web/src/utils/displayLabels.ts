@@ -56,6 +56,9 @@ const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   STOCK_ADJUSTMENT: 'Stock adjustment',
   SUBSTITUTION: 'Substitution',
   EXPORT_DATA: 'Exported clinic data',
+  CREATE_STAFF: 'Created staff account',
+  DEACTIVATE_STAFF: 'Deactivated staff account',
+  ACTIVATE_STAFF: 'Activated staff account',
 }
 
 const USER_ROLE_LABELS: Record<UserRole, string> = {

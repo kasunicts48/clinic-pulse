@@ -64,6 +64,9 @@ export function SuperAdminPage() {
   const [planPriceDrafts, setPlanPriceDrafts] = useState<Record<string, string>>(
     {},
   )
+  const [planSeatsDrafts, setPlanSeatsDrafts] = useState<Record<string, string>>(
+    {},
+  )
   const [newDrug, setNewDrug] =
     useState<CreateDrugCatalogItemInput>(EMPTY_DRUG)
 
@@ -317,6 +320,9 @@ export function SuperAdminPage() {
               {plans.map((plan) => {
                 const draft =
                   planPriceDrafts[plan.id] ?? String(plan.priceMonthly)
+                const seatsDraft =
+                  planSeatsDrafts[plan.id] ??
+                  String(plan.maxAssistantAccounts ?? 0)
                 return (
                   <li
                     key={plan.id}
@@ -349,21 +355,40 @@ export function SuperAdminPage() {
                         />
                         {plan.currency}
                       </label>
+                      <label className="flex items-center gap-1">
+                        Assistant seats
+                        <input
+                          type="number"
+                          min={0}
+                          value={seatsDraft}
+                          onChange={(event) =>
+                            setPlanSeatsDrafts((prev) => ({
+                              ...prev,
+                              [plan.id]: event.target.value,
+                            }))
+                          }
+                          className="cp-input w-20"
+                        />
+                      </label>
                       <button
                         type="button"
                         className="cp-btn-primary"
-                        onClick={() =>
+                        onClick={() => {
+                          const seats = Number(seatsDraft)
                           void run(`Updated ${plan.name}`, () =>
                             mutations.updatePlan.mutateAsync({
                               planId: plan.id,
                               input: {
                                 priceMonthly: Number(draft),
+                                maxAssistantAccounts: Number.isFinite(seats)
+                                  ? Math.max(0, seats)
+                                  : 0,
                               },
                             }),
                           )
-                        }
+                        }}
                       >
-                        Save price
+                        Save
                       </button>
                       <button
                         type="button"

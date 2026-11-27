@@ -28,8 +28,21 @@ type AuthUserSnapshot = {
   role: UserRole;
   tenantId: string | null;
   slmcNumber: string | null;
+  restrictRevenue: boolean;
   createdAt?: Date;
 };
+
+function mapAuthUser(user: AuthUserSnapshot) {
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role,
+    tenantId: user.tenantId,
+    slmcNumber: user.slmcNumber,
+    restrictRevenue: user.restrictRevenue,
+  };
+}
 
 @Injectable()
 export class AuthService {
@@ -64,6 +77,7 @@ export class AuthService {
           currency: 'LKR',
           maxUsers: 3,
           maxPatients: 200,
+          maxAssistantAccounts: 2,
           trialDays: trialDays,
           sortOrder: 1,
           isActive: true,
@@ -120,6 +134,7 @@ export class AuthService {
           role: true,
           tenantId: true,
           slmcNumber: true,
+          restrictRevenue: true,
           createdAt: true,
         },
       });
@@ -131,7 +146,7 @@ export class AuthService {
 
     return {
       ...tokens,
-      user: result.user,
+      user: mapAuthUser(result.user),
       tenant: {
         id: result.tenant.id,
         name: result.tenant.name,
@@ -167,18 +182,20 @@ export class AuthService {
       role: user.role,
       tenantId: user.tenantId,
       slmcNumber: user.slmcNumber,
+      restrictRevenue: user.restrictRevenue,
     });
 
     return {
       ...tokens,
-      user: {
+      user: mapAuthUser({
         id: user.id,
         email: user.email,
         fullName: user.fullName,
         role: user.role,
         tenantId: user.tenantId,
         slmcNumber: user.slmcNumber,
-      },
+        restrictRevenue: user.restrictRevenue,
+      }),
     };
   }
 
@@ -197,6 +214,7 @@ export class AuthService {
             role: true,
             tenantId: true,
             slmcNumber: true,
+            restrictRevenue: true,
             isActive: true,
           },
         },
@@ -269,14 +287,15 @@ export class AuthService {
       expiresIn: accessTtl.raw,
       accessTokenExpiresAt: accessTokenExpiresAt.toISOString(),
       refreshTokenExpiresAt: refreshExpiresAt.toISOString(),
-      user: {
+      user: mapAuthUser({
         id: existing.user.id,
         email: existing.user.email,
         fullName: existing.user.fullName,
         role: existing.user.role,
         tenantId: existing.user.tenantId,
         slmcNumber: existing.user.slmcNumber,
-      },
+        restrictRevenue: existing.user.restrictRevenue,
+      }),
     };
   }
 

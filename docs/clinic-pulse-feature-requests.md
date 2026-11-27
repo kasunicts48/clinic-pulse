@@ -14,11 +14,11 @@ Captured from product notes. Each item states how it was understood, then a reco
 
 **Recommended fix**
 
-1. Add clinic staff APIs (doctor/super-admin only): list users, create assistant (email + name + temp password / invite), deactivate assistant.
-2. Add `maxAssistantAccounts` (or derive from subscription plan limits) on `Tenant` / plan entitlements; enforce on create.
-3. Add a **Staff** section on Summary (or Settings) for doctors: invite form, seat usage (`2 / 5 assistants`), deactivate.
-4. Keep existing revenue restriction (`restrictAssistantRevenue`) separate from seat limits.
-5. Audit-log staff create/deactivate.
+1. Add clinic staff APIs (doctor/super-admin only): list users, create assistant (email + name + temp password / invite), deactivate assistant. ✅
+2. Add `maxAssistantAccounts` on subscription plan entitlements; enforce on create. ✅
+3. Add a **Staff** section on Summary for doctors: create form, seat usage (`2 / 5 assistants`), deactivate. ✅
+4. Keep existing revenue restriction (`restrictAssistantRevenue`) separate from seat limits. ✅
+5. Audit-log staff create/deactivate. ✅
 
 ---
 
@@ -49,11 +49,11 @@ Captured from product notes. Each item states how it was understood, then a reco
 
 **Recommended fix**
 
-1. Add a **Patients** nav view (doctor + assistant): searchable/paginated list by name, mobile, NIC, clinic patient ID.
-2. Patient profile page/panel: identity, contact, allergies/chronic, recent visits, open actions (add to queue, history, print).
-3. Reuse existing patient/history services; do not duplicate clinical data models.
-4. Role rules: assistants can view/register/update intake fields as today; hide sensitive revenue if restricted.
-5. Deep-link from queue cards / search results into the same profile.
+1. Add a **Patients** nav view (doctor + assistant): searchable/paginated list by name, mobile, NIC, clinic patient ID. ✅
+2. Patient profile page/panel: identity, contact, allergies/chronic, recent visits, open actions (add to queue, history, print). ✅
+3. Reuse existing patient/history services; do not duplicate clinical data models. ✅
+4. Role rules: assistants can view/register/update intake fields as today; hide sensitive revenue if restricted. ✅
+5. Deep-link from queue cards / search results into the same profile. (optional follow-up)
 
 ---
 
@@ -100,8 +100,8 @@ Captured from product notes. Each item states how it was understood, then a reco
 **Recommended fix**
 
 1. Keep/extend `PrescriptionTemplate` APIs for create/update/delete (doctor only).
-2. UI: “Save current Rx as quick prescription” + manage list (name, items, dose/freq/duration).
-3. In consultation, **Quick prescription** picker applies all template lines (skip/merge duplicates already prescribed).
+2. Dedicated **Quick Rx** tab (doctor-only): create/edit/delete multi-medicine templates with the same builder as Consultation.
+3. In consultation, apply templates + **Save current**; **Manage** opens the Quick Rx tab.
 4. Distinguish clearly from “Quick add medicine” (single drug chips) vs “Quick prescription” (multi-drug template).
 5. Tenant-scoped templates only.
 

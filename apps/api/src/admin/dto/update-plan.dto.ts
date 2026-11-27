@@ -46,6 +46,11 @@ export class UpdatePlanDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  maxAssistantAccounts?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
   trialDays?: number;
 
   @IsOptional()

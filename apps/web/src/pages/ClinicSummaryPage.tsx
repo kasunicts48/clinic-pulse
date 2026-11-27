@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { KpiCard } from '../components/layout/KpiCard'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
+import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../hooks/useConfirm'
 import {
   isAssistantEffectiveRole,
@@ -13,10 +14,8 @@ import {
   downloadTenantExport,
   exportTenantData,
   getClinicProfile,
-  getClinicStaffSettings,
   getClinicSummary,
   listAuditLogs,
-  updateClinicStaffSettings,
 } from '../services/clinicService'
 import type {
   ClinicSummaryPeriod,
@@ -58,27 +57,18 @@ function MaskedRevenue({
 
 export function ClinicSummaryPage() {
   const confirm = useConfirm()
+  const { session } = useAuth()
   const { sessionRole, effectiveRole } = useRolePreview()
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
-  // Staff settings mutations still require a real doctor/super-admin JWT.
-  const canManageStaffSettings =
-    sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
   const showDoctorUi = isDoctorLevelEffectiveRole(effectiveRole)
   const [period, setPeriod] = useState<ClinicSummaryPeriod>('DAILY')
   const [exportMessage, setExportMessage] = useState('')
   const [exportTone, setExportTone] = useState<StatusTone>('neutral')
-  const showRestrictAssistantRevenueToggle =
-    canManageStaffSettings && showDoctorUi
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
     queryFn: () => getClinicProfile(TENANT_ID),
-  })
-
-  const settingsQuery = useQuery({
-    queryKey: ['clinic-staff-settings', TENANT_ID],
-    queryFn: () => getClinicStaffSettings(TENANT_ID),
   })
 
   const summaryQuery = useQuery({
@@ -90,24 +80,6 @@ export function ClinicSummaryPage() {
     queryKey: ['audit-logs', TENANT_ID],
     queryFn: () => listAuditLogs(TENANT_ID, 12),
     enabled: showDoctorUi,
-  })
-
-  const settingsMutation = useMutation({
-    mutationFn: (restrictAssistantRevenue: boolean) =>
-      updateClinicStaffSettings(TENANT_ID, { restrictAssistantRevenue }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ['clinic-staff-settings', TENANT_ID],
-      })
-      setExportMessage('Staff settings updated.')
-      setExportTone('success')
-    },
-    onError: (error: unknown) => {
-      setExportMessage(
-        toUserFacingMessage(error, "Couldn't update staff settings."),
-      )
-      setExportTone('error')
-    },
   })
 
   const exportMutation = useMutation({
@@ -137,15 +109,13 @@ export function ClinicSummaryPage() {
   })
 
   const summary = summaryQuery.data
-  const restrictAssistantRevenue =
-    settingsQuery.data?.restrictAssistantRevenue ?? true
 
-  const hideRevenue = useMemo(
-    () =>
-      isAssistantEffectiveRole(effectiveRole) &&
-      restrictAssistantRevenue === true,
-    [effectiveRole, restrictAssistantRevenue],
-  )
+  const hideRevenue = useMemo(() => {
+    if (!isAssistantEffectiveRole(effectiveRole)) return false
+    // Doctor previewing as assistant: show the restricted view.
+    if (sessionRole !== 'CLINIC_ASSISTANT') return true
+    return session?.user.restrictRevenue !== false
+  }, [effectiveRole, session?.user.restrictRevenue, sessionRole])
 
   return (
     <div className="cp-page">
@@ -157,22 +127,6 @@ export function ClinicSummaryPage() {
           <p className="cp-section-sub mt-1">
             Patients, revenue, stock risk, top Rx
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {showRestrictAssistantRevenueToggle ? (
-            <label className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-medium text-ink-secondary">
-              <input
-                type="checkbox"
-                className="accent-accent"
-                checked={restrictAssistantRevenue}
-                disabled={settingsMutation.isPending}
-                onChange={(event) =>
-                  settingsMutation.mutate(event.target.checked)
-                }
-              />
-              Restrict assistant revenue
-            </label>
-          ) : null}
         </div>
       </div>
 

@@ -15,6 +15,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import * as AuthUser from '../common/interfaces/authenticated-user.interface';
 import { requireTenantId } from '../common/utils/tenant-context';
+import { ListPatientsDto } from './dto/list-patients.dto';
 import { RegisterPatientDto } from './dto/register-patient.dto';
 import { SearchPatientsDto } from './dto/search-patients.dto';
 import { UpdatePatientDto } from './dto/update-patient.dto';
@@ -24,6 +25,20 @@ import { PatientsService } from './patients.service';
 @Roles(UserRole.CLINIC_DOCTOR, UserRole.CLINIC_ASSISTANT, UserRole.SUPER_ADMIN)
 export class PatientsController {
   constructor(private readonly patientsService: PatientsService) {}
+
+  @Get()
+  list(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Query() query: ListPatientsDto,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.patientsService.list(tenantId, {
+      q: query.q,
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+  }
 
   @Get('search')
   search(
@@ -51,7 +66,7 @@ export class PatientsController {
   }
 
   @Patch(':patientId')
-  @Roles(UserRole.CLINIC_DOCTOR, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CLINIC_DOCTOR, UserRole.CLINIC_ASSISTANT, UserRole.SUPER_ADMIN)
   update(
     @CurrentUser() user: AuthUser.AuthenticatedUser,
     @Param('patientId') patientId: string,
@@ -76,6 +91,21 @@ export class PatientsController {
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
     return this.patientsService.getVisitHistory(tenantId, patientId, {
+      userId: user.id,
+      role: user.role,
+      ipAddress: req.ip,
+    });
+  }
+
+  @Get(':patientId/profile')
+  profile(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Param('patientId') patientId: string,
+    @Req() req: Request,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.patientsService.getProfile(tenantId, patientId, {
       userId: user.id,
       role: user.role,
       ipAddress: req.ip,

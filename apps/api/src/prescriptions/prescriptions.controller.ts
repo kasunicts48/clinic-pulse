@@ -85,6 +85,19 @@ export class PrescriptionsController {
     return this.prescriptionsService.applyTemplate(tenantId, templateId);
   }
 
+  @Get('patients/:patientId/history')
+  prescriptionHistory(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Param('patientId') patientId: string,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.prescriptionsService.listPrescriptionHistoryForPatient(
+      tenantId,
+      patientId,
+    );
+  }
+
   @Get('patients/:patientId/last')
   lastPrescription(
     @CurrentUser() user: AuthUser.AuthenticatedUser,

@@ -1,8 +1,11 @@
 import type {
   BankTransferSubmitResult,
   BillRecord,
+  ClinicStaffMember,
+  ClinicStaffOverview,
   ClinicStaffSettings,
   ClinicSubscription,
+  CreateClinicAssistantInput,
   ClinicSummaryPeriod,
   ClinicSummaryReport,
   ConsultationRecord,
@@ -39,6 +42,9 @@ import type {
   CreateSubstitutionLogEntryInput,
   DispensingJob,
   LastPrescriptionSnapshot,
+  PastPrescriptionSnapshot,
+  PatientDirectoryPage,
+  PatientProfile,
   RegisterPatientInput,
   SaveConsultationInput,
   SubstituteDispenseItemInput,
@@ -243,6 +249,47 @@ export async function searchPatients(
   return apiRequest<Patient[]>(tenantId, `/patients/search?q=${q}`)
 }
 
+export async function listPatients(
+  tenantId: string,
+  input: { q?: string; page?: number; pageSize?: number } = {},
+): Promise<PatientDirectoryPage> {
+  const params = new URLSearchParams()
+  if (input.q?.trim()) {
+    params.set('q', input.q.trim())
+  }
+  if (input.page) {
+    params.set('page', String(input.page))
+  }
+  if (input.pageSize) {
+    params.set('pageSize', String(input.pageSize))
+  }
+  const query = params.toString()
+  return apiRequest<PatientDirectoryPage>(
+    tenantId,
+    query ? `/patients?${query}` : '/patients',
+  )
+}
+
+export async function getPatientProfile(
+  tenantId: string,
+  patientId: string,
+): Promise<PatientProfile> {
+  return apiRequest<PatientProfile>(
+    tenantId,
+    `/patients/${encodeURIComponent(patientId)}/profile`,
+  )
+}
+
+export async function getPatient(
+  tenantId: string,
+  patientId: string,
+): Promise<Patient> {
+  return apiRequest<Patient>(
+    tenantId,
+    `/patients/${encodeURIComponent(patientId)}`,
+  )
+}
+
 export async function registerPatient(
   tenantId: string,
   input: RegisterPatientInput,
@@ -397,6 +444,16 @@ export async function getLastPrescriptionForPatient(
   return apiRequest<LastPrescriptionSnapshot | null>(
     tenantId,
     `/prescriptions/patients/${encodeURIComponent(patientId)}/last`,
+  )
+}
+
+export async function listPatientPrescriptionHistory(
+  tenantId: string,
+  patientId: string,
+): Promise<PastPrescriptionSnapshot[]> {
+  return apiRequest<PastPrescriptionSnapshot[]>(
+    tenantId,
+    `/prescriptions/patients/${encodeURIComponent(patientId)}/history`,
   )
 }
 
@@ -614,6 +671,59 @@ export async function updateClinicStaffSettings(
   })
 }
 
+export async function listClinicStaff(
+  tenantId: string,
+): Promise<ClinicStaffOverview> {
+  return apiRequest<ClinicStaffOverview>(tenantId, '/staff')
+}
+
+export async function createClinicAssistant(
+  tenantId: string,
+  input: CreateClinicAssistantInput,
+): Promise<ClinicStaffMember> {
+  return apiRequest<ClinicStaffMember>(tenantId, '/staff/assistants', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function deactivateClinicAssistant(
+  tenantId: string,
+  userId: string,
+): Promise<ClinicStaffMember> {
+  return apiRequest<ClinicStaffMember>(
+    tenantId,
+    `/staff/${encodeURIComponent(userId)}/deactivate`,
+    { method: 'POST' },
+  )
+}
+
+export async function activateClinicAssistant(
+  tenantId: string,
+  userId: string,
+): Promise<ClinicStaffMember> {
+  return apiRequest<ClinicStaffMember>(
+    tenantId,
+    `/staff/${encodeURIComponent(userId)}/activate`,
+    { method: 'POST' },
+  )
+}
+
+export async function updateClinicAssistantRevenue(
+  tenantId: string,
+  userId: string,
+  restrictRevenue: boolean,
+): Promise<ClinicStaffMember> {
+  return apiRequest<ClinicStaffMember>(
+    tenantId,
+    `/staff/${encodeURIComponent(userId)}/revenue-restriction`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ restrictRevenue }),
+    },
+  )
+}
+
 export async function listSubscriptionPlans(
   tenantId: string,
 ): Promise<SubscriptionPlan[]> {
@@ -778,6 +888,7 @@ export type {
   CreateInventoryItemsBatchResult,
   DispensingJob,
   LastPrescriptionSnapshot,
+  PastPrescriptionSnapshot,
   RegisterPatientInput,
   SaveConsultationInput,
   SubstituteDispenseItemInput,

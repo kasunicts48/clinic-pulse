@@ -17,6 +17,30 @@ export interface ClinicStaffSettings {
   restrictAssistantRevenue: boolean
 }
 
+export interface ClinicStaffMember {
+  id: string
+  tenant_id: string | null
+  email: string
+  fullName: string
+  role: UserRole
+  /** When true, this assistant cannot see clinic revenue totals. */
+  restrictRevenue: boolean
+  isActive: boolean
+  createdAt: string
+}
+
+export interface ClinicStaffOverview {
+  members: ClinicStaffMember[]
+  activeAssistants: number
+  maxAssistantAccounts: number
+}
+
+export type CreateClinicAssistantInput = {
+  fullName: string
+  email: string
+  password: string
+}
+
 export type ClinicSummaryPeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY'
 
 export interface ClinicSummaryMedicineStat {
@@ -249,6 +273,7 @@ export interface SubscriptionPlan {
   currency: string
   maxUsers?: number
   maxPatients?: number
+  maxAssistantAccounts?: number
   trialDays: number
   sortOrder: number
   features: Record<string, unknown>
@@ -430,6 +455,7 @@ export interface UpdateSubscriptionPlanInput {
   currency?: string
   maxUsers?: number
   maxPatients?: number
+  maxAssistantAccounts?: number
   trialDays?: number
   sortOrder?: number
   features?: Record<string, unknown>
@@ -464,6 +490,9 @@ export type AuditAction =
   | 'STOCK_ADJUSTMENT'
   | 'SUBSTITUTION'
   | 'EXPORT_DATA'
+  | 'CREATE_STAFF'
+  | 'DEACTIVATE_STAFF'
+  | 'ACTIVATE_STAFF'
 
 export interface AuditLogEntry {
   id: string

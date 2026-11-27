@@ -11,9 +11,12 @@ import {
 } from '../components/consultation/ConsultationWorkspace'
 import { PediatricDoseHelper } from '../components/consultation/PediatricDoseHelper'
 import { QuickPrescriptionActions } from '../components/consultation/QuickPrescriptionActions'
+import { RepeatPrescriptionChooser } from '../components/consultation/RepeatPrescriptionChooser'
+import { SaveQuickPrescriptionModal } from '../components/consultation/SaveQuickPrescriptionModal'
 import { ClinicalPrintModal } from '../components/print/ClinicalPrintModal'
 import { PatientHistoryDrawer } from '../components/queue/PatientHistoryDrawer'
 import { useConfirm } from '../hooks/useConfirm'
+import { useRolePreview } from '../hooks/useRolePreview'
 import { getActiveTenantId } from '../services/authService'
 import {
   COMMON_DISPENSARY_MEDICINES,
@@ -21,13 +24,15 @@ import {
 } from '../components/consultation/PrescriptionBuilder'
 import {
   applyPrescriptionTemplate,
+  createPrescriptionTemplate,
   getClinicProfile,
-  getLastPrescriptionForPatient,
   getPrescriptionTemplates,
   getTodayQueue,
   listDrugCatalog,
   listInventory,
+  listPatientPrescriptionHistory,
   saveConsultation,
+  updatePatient,
   updateQueueStatus,
 } from '../services/clinicService'
 import type { PrescriptionItem, QueueEntry } from '../types/clinic'
@@ -41,6 +46,10 @@ import {
   buildMedicineSuggestions,
   findDuplicateMedicine,
 } from '../utils/prescriptionMedicines'
+import {
+  mergeTemplateItemsIntoPrescription,
+  toTemplateItemPayload,
+} from '../utils/prescriptionTemplates'
 import { toUserFacingMessage } from '../utils/userFacingError'
 import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 
@@ -88,6 +97,8 @@ export interface ConsultationPageProps {
   onGoToDispensing?: (queueEntryId: string) => void
   /** Clear App preferred consultation id after a successful finalize. */
   onConsultationFinalized?: (queueEntryId: string) => void
+  /** Open the Quick Rx templates workshop tab. */
+  onOpenTemplates?: () => void
 }
 
 export function ConsultationPage({
@@ -95,11 +106,25 @@ export function ConsultationPage({
   onBackToQueue,
   onGoToDispensing,
   onConsultationFinalized,
+  onOpenTemplates,
 }: ConsultationPageProps) {
   const confirm = useConfirm()
+  const { sessionRole } = useRolePreview()
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
+  const canManageQuickPrescriptions =
+    sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
+  const canEditClinicalFactors =
+    sessionRole === 'CLINIC_DOCTOR' || sessionRole === 'SUPER_ADMIN'
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [clinicalFactorsError, setClinicalFactorsError] = useState<string | null>(
+    null,
+  )
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
+  const [repeatChooserOpen, setRepeatChooserOpen] = useState(false)
+  const [templateActionError, setTemplateActionError] = useState<string | null>(
+    null,
+  )
   const [form, setForm] = useState<ConsultationFormValues>(
     createEmptyConsultationForm,
   )
@@ -125,6 +150,7 @@ export function ConsultationPage({
   const [postFinalizeQueueEntryId, setPostFinalizeQueueEntryId] = useState<
     string | null
   >(null)
+  const templatesQueryKey = ['prescription-templates', TENANT_ID] as const
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -137,7 +163,7 @@ export function ConsultationPage({
   })
 
   const templatesQuery = useQuery({
-    queryKey: ['prescription-templates', TENANT_ID],
+    queryKey: templatesQueryKey,
     queryFn: () => getPrescriptionTemplates(TENANT_ID),
   })
 
@@ -189,14 +215,14 @@ export function ConsultationPage({
     [consultationEntries, activeEntryId, preferredQueueEntryId],
   )
 
-  const lastPrescriptionQuery = useQuery({
+  const prescriptionHistoryQuery = useQuery({
     queryKey: [
-      'last-prescription',
+      'prescription-history',
       TENANT_ID,
       activeEntry?.patientId ?? 'none',
     ],
     queryFn: () =>
-      getLastPrescriptionForPatient(TENANT_ID, activeEntry!.patientId),
+      listPatientPrescriptionHistory(TENANT_ID, activeEntry!.patientId),
     enabled: Boolean(activeEntry?.patientId),
   })
 
@@ -204,47 +230,103 @@ export function ConsultationPage({
     mutationFn: (templateId: string) =>
       applyPrescriptionTemplate(TENANT_ID, templateId),
     onSuccess: (applied) => {
-      setForm((prev) => ({ ...prev, diagnosis: applied.diagnosis }))
-      setPrescriptionItems(applied.items)
+      let merged = mergeTemplateItemsIntoPrescription(
+        [],
+        applied.items,
+        TENANT_ID,
+      )
+      setPrescriptionItems((current) => {
+        merged = mergeTemplateItemsIntoPrescription(
+          current,
+          applied.items,
+          TENANT_ID,
+        )
+        return merged.items
+      })
+      setForm((prev) => ({
+        ...prev,
+        diagnosis: prev.diagnosis.trim()
+          ? prev.diagnosis
+          : applied.diagnosis,
+      }))
+      if (merged.addedCount === 0) {
+        setStatus(
+          `“${applied.name}” — all ${merged.skippedCount} medicine(s) were already on this chart.`,
+          'neutral',
+        )
+        return
+      }
+      const skipNote =
+        merged.skippedCount > 0
+          ? ` Skipped ${merged.skippedCount} duplicate(s).`
+          : ''
       setStatus(
-        `Applied template “${applied.name}” — review and adjust before finalize.`,
+        `Applied quick prescription “${applied.name}” — added ${merged.addedCount} line(s).${skipNote} Review before finalize.`,
         'success',
       )
     },
     onError: (error: unknown) => {
-      setStatus(toUserFacingMessage(error, "Couldn't apply the template."), 'error')
+      setStatus(
+        toUserFacingMessage(error, "Couldn't apply the quick prescription."),
+        'error',
+      )
     },
   })
 
-  const repeatLastMutation = useMutation({
-    mutationFn: async () => {
-      if (!activeEntry) {
-        throw new Error('No active patient for repeat prescription')
-      }
-      const snapshot = await getLastPrescriptionForPatient(
-        TENANT_ID,
-        activeEntry.patientId,
-      )
-      if (!snapshot) {
-        throw new Error('No prior prescription found for this patient')
-      }
-      return snapshot
-    },
-    onSuccess: (snapshot) => {
-      setForm((prev) => ({
-        ...prev,
-        diagnosis: snapshot.diagnosis || prev.diagnosis,
-      }))
-      setPrescriptionItems(snapshot.items)
+  const createTemplateMutation = useMutation({
+    mutationFn: (input: {
+      name: string
+      conditionTag: string
+      defaultDiagnosis: string
+    }) =>
+      createPrescriptionTemplate(TENANT_ID, {
+        name: input.name,
+        conditionTag: input.conditionTag,
+        defaultDiagnosis: input.defaultDiagnosis,
+        items: toTemplateItemPayload(prescriptionItems),
+      }),
+    onSuccess: async (template) => {
+      setTemplateActionError(null)
+      setSaveTemplateOpen(false)
+      await queryClient.invalidateQueries({ queryKey: templatesQueryKey })
       setStatus(
-        `Repeated prescription from ${snapshot.visitDate} — review before finalize.`,
+        `Saved quick prescription “${template.name}” (${template.items.length} medicines).`,
         'success',
       )
     },
     onError: (error: unknown) => {
+      setTemplateActionError(
+        toUserFacingMessage(error, "Couldn't save the quick prescription."),
+      )
+    },
+  })
+
+  const updateClinicalFactorsMutation = useMutation({
+    mutationFn: (input: {
+      patientId: string
+      allergies: string[]
+      chronicConditions: string[]
+    }) =>
+      updatePatient(TENANT_ID, input.patientId, {
+        allergies: input.allergies,
+        chronicConditions: input.chronicConditions,
+      }),
+    onSuccess: async (patient) => {
+      setClinicalFactorsError(null)
+      await queryClient.invalidateQueries({
+        queryKey: ['queue', TENANT_ID, 'today'],
+      })
+      await queryClient.invalidateQueries({
+        queryKey: ['patient-profile', TENANT_ID, patient.id],
+      })
       setStatus(
-        toUserFacingMessage(error, "Couldn't repeat the last prescription."),
-        'error',
+        `Updated allergies and chronic conditions for ${patient.fullName}.`,
+        'success',
+      )
+    },
+    onError: (error: unknown) => {
+      setClinicalFactorsError(
+        toUserFacingMessage(error, "Couldn't update clinical factors."),
       )
     },
   })
@@ -481,38 +563,28 @@ export function ConsultationPage({
             <QuickPrescriptionActions
               templates={templatesQuery.data ?? []}
               isLoadingTemplates={templatesQuery.isLoading}
-              canRepeatLast={Boolean(lastPrescriptionQuery.data)}
-              lastVisitDate={lastPrescriptionQuery.data?.visitDate ?? null}
-              isApplying={
-                applyTemplateMutation.isPending || repeatLastMutation.isPending
+              canRepeatLast={(prescriptionHistoryQuery.data?.length ?? 0) > 0}
+              isApplying={applyTemplateMutation.isPending}
+              canManageTemplates={canManageQuickPrescriptions}
+              canSaveCurrent={prescriptionItems.length > 0}
+              currentItemCount={prescriptionItems.length}
+              onSaveCurrent={() => {
+                setTemplateActionError(null)
+                setSaveTemplateOpen(true)
+              }}
+              onManageTemplates={
+                onOpenTemplates
+                  ? () => {
+                      onOpenTemplates()
+                    }
+                  : undefined
               }
               onApplyTemplate={(template) => {
-                void (async () => {
-                  if (prescriptionItems.length > 0) {
-                    const ok = await confirm({
-                      title: 'Replace current prescription?',
-                      description: `Applying “${template.name}” will overwrite the ${prescriptionItems.length} medicine line(s) already in this chart.`,
-                      confirmLabel: 'Apply template',
-                      tone: 'danger',
-                    })
-                    if (!ok) return
-                  }
-                  applyTemplateMutation.mutate(template.id)
-                })()
+                applyTemplateMutation.mutate(template.id)
               }}
               onRepeatLast={() => {
-                void (async () => {
-                  if (prescriptionItems.length > 0) {
-                    const ok = await confirm({
-                      title: 'Replace current prescription?',
-                      description: `Repeating the last prescription will overwrite the ${prescriptionItems.length} medicine line(s) already in this chart.`,
-                      confirmLabel: 'Repeat last',
-                      tone: 'danger',
-                    })
-                    if (!ok) return
-                  }
-                  repeatLastMutation.mutate()
-                })()
+                setRepeatChooserOpen(true)
+                void prescriptionHistoryQuery.refetch()
               }}
             />
             <PrescriptionBuilder
@@ -609,7 +681,100 @@ export function ConsultationPage({
       <PatientHistoryDrawer
         open={historyOpen && activeEntry !== null}
         patient={activeEntry?.patient ?? null}
-        onClose={() => setHistoryOpen(false)}
+        canEditClinicalFactors={canEditClinicalFactors}
+        isSavingClinicalFactors={updateClinicalFactorsMutation.isPending}
+        clinicalFactorsError={clinicalFactorsError}
+        onClose={() => {
+          if (updateClinicalFactorsMutation.isPending) {
+            return
+          }
+          setClinicalFactorsError(null)
+          setHistoryOpen(false)
+        }}
+        onSaveClinicalFactors={(input) => {
+          if (!activeEntry) {
+            return
+          }
+          setClinicalFactorsError(null)
+          updateClinicalFactorsMutation.mutate({
+            patientId: activeEntry.patientId,
+            allergies: input.allergies,
+            chronicConditions: input.chronicConditions,
+          })
+        }}
+      />
+      <RepeatPrescriptionChooser
+        open={repeatChooserOpen}
+        prescriptions={prescriptionHistoryQuery.data ?? []}
+        isLoading={prescriptionHistoryQuery.isFetching}
+        errorMessage={
+          prescriptionHistoryQuery.error
+            ? toUserFacingMessage(
+                prescriptionHistoryQuery.error,
+                "Couldn't load past prescriptions.",
+              )
+            : null
+        }
+        onClose={() => setRepeatChooserOpen(false)}
+        onApply={({ snapshot, items, fillDiagnosis }) => {
+          let merged = mergeTemplateItemsIntoPrescription(
+            [],
+            items,
+            TENANT_ID,
+          )
+          setPrescriptionItems((current) => {
+            merged = mergeTemplateItemsIntoPrescription(
+              current,
+              items,
+              TENANT_ID,
+            )
+            return merged.items
+          })
+          if (fillDiagnosis) {
+            setForm((prev) => ({
+              ...prev,
+              diagnosis: prev.diagnosis.trim()
+                ? prev.diagnosis
+                : snapshot.diagnosis,
+            }))
+          }
+          setRepeatChooserOpen(false)
+          if (merged.addedCount === 0) {
+            setStatus(
+              'All selected medicines were already on this chart.',
+              'neutral',
+            )
+            return
+          }
+          const skipNote =
+            merged.skippedCount > 0
+              ? ` Skipped ${merged.skippedCount} duplicate(s).`
+              : ''
+          const label = snapshot.diagnosis.trim() || 'past prescription'
+          setStatus(
+            `Added ${merged.addedCount} medicine(s) from “${label}”.${skipNote} Review before finalize.`,
+            'success',
+          )
+        }}
+      />
+      <SaveQuickPrescriptionModal
+        open={saveTemplateOpen}
+        itemCount={prescriptionItems.length}
+        medicineNames={prescriptionItems.map((item) => item.medicineName)}
+        chartDiagnosis={form.diagnosis.trim()}
+        isSubmitting={createTemplateMutation.isPending}
+        errorMessage={templateActionError}
+        onClose={() => {
+          if (createTemplateMutation.isPending) {
+            return
+          }
+          setSaveTemplateOpen(false)
+          setTemplateActionError(null)
+        }}
+        onSave={(input) => {
+          setTemplateActionError(null)
+          createTemplateMutation.mutate(input)
+        }}
       />
       {clinicQuery.data && activeEntry ? (
         <ClinicalPrintModal
