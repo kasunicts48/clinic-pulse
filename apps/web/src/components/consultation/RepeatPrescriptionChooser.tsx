@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { PrescriptionItem } from '../../types/clinic'
 import type { PastPrescriptionSnapshot } from '../../types/clinicApi'
+import { StatusBanner } from '../ui/StatusBanner'
 
 export interface RepeatPrescriptionChooserProps {
   open: boolean
@@ -292,7 +293,11 @@ export function RepeatPrescriptionChooser({
               </div>
             )}
             {errorMessage ? (
-              <p className="mt-3 text-sm text-danger">{errorMessage}</p>
+              <StatusBanner
+                className="mt-3"
+                message={errorMessage}
+                tone="error"
+              />
             ) : null}
           </div>
         </div>

@@ -9,7 +9,6 @@ import {
   type StockEntryMode,
   type StockEntryPayload,
 } from '../components/inventory/StockEntryModal'
-import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { getActiveTenantId } from '../services/authService'
 import {
   createInventoryItem,
@@ -27,6 +26,7 @@ import type {
 import type { CreateInventoryItemInput } from '../types/clinicApi'
 import { getExpiryRisk, isLowStock } from '../utils/inventoryStock'
 import { buildStockMedicineSuggestions } from '../utils/stockSuggestions'
+import { notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 type InventoryFilter = 'ALL' | 'LOW' | 'EXPIRED' | 'D30' | 'D60' | 'D90'
@@ -49,16 +49,6 @@ export function InventoryPage() {
     null,
   )
   const [importError, setImportError] = useState<string | null>(null)
-  const [statusMessage, setStatusMessage] = useState(
-    'Dispensary inventory — expiry and reorder alerts are highlighted.',
-  )
-  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
-
-  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
-    setStatusMessage(message)
-    setStatusTone(tone)
-  }
-
   const inventoryQuery = useQuery({
     queryKey: ['inventory', TENANT_ID],
     queryFn: () => listInventory(TENANT_ID),
@@ -331,11 +321,6 @@ export function InventoryPage() {
             Pack ↔ loose conversion applies on intake and in-house dispense.
             Expired and ≤30-day batches are highlighted in the table.
           </p>
-          <StatusBanner
-            className="mt-4"
-            message={statusMessage}
-            tone={statusTone}
-          />
         </aside>
       </div>
 

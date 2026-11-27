@@ -7,6 +7,7 @@ import {
   useAdminTenants,
   usePendingTransfers,
 } from '../hooks/useAdmin'
+import { StatusBanner } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import type {
   CreateDrugCatalogItemInput,
@@ -16,6 +17,7 @@ import type {
 import {
   subscriptionStatusLabel,
 } from '../utils/displayLabels'
+import { notify } from '../utils/notify'
 import {
   isApiForbidden,
   toUserFacingMessage,
@@ -53,8 +55,6 @@ const EMPTY_DRUG: CreateDrugCatalogItemInput = {
 
 export function SuperAdminPage() {
   const confirm = useConfirm()
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
   const [catalogQuery, setCatalogQuery] = useState('')
   const [selectedCatalogIds, setSelectedCatalogIds] = useState<string[]>([])
   const [importTenantId, setImportTenantId] = useState('')
@@ -93,13 +93,13 @@ export function SuperAdminPage() {
   )
 
   const run = async (label: string, action: () => Promise<unknown>) => {
-    setError('')
-    setMessage('')
     try {
       await action()
-      setMessage(label)
+      notify.success(label)
     } catch (err) {
-      setError(toUserFacingMessage(err, "Couldn't complete that admin action."))
+      notify.error(
+        toUserFacingMessage(err, "Couldn't complete that admin action."),
+      )
     }
   }
 
@@ -122,10 +122,11 @@ export function SuperAdminPage() {
     return (
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <h1 className="text-lg font-semibold text-ink">Super Admin</h1>
-        <p className="mt-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
-          You don’t have permission to open Super Admin. Sign in with a
-          Super Admin account.
-        </p>
+        <StatusBanner
+          className="mt-3"
+          tone="error"
+          message="You don’t have permission to open Super Admin. Sign in with a Super Admin account."
+        />
       </main>
     )
   }
@@ -148,17 +149,6 @@ export function SuperAdminPage() {
           <KpiCard label="Plans" value={plans.length} />
           <KpiCard label="Catalog drugs" value={catalog.length} />
         </div>
-
-        {error ? (
-          <p className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
-        {message ? (
-          <p className="rounded-2xl border border-emerald-200 bg-success-soft px-4 py-2.5 text-sm text-success">
-            {message}
-          </p>
-        ) : null}
 
         <section className="cp-card cp-card-pad">
           <h2 className="cp-section-title">Tenant directory</h2>

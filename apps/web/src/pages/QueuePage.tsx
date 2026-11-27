@@ -31,7 +31,6 @@ import {
   updateQueueVitals,
 } from '../services/clinicService'
 import { getActiveTenantId } from '../services/authService'
-import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import {
   isAssistantEffectiveRole,
@@ -42,6 +41,7 @@ import {
   queueStatusLabel,
   visitTypeLabel,
 } from '../utils/displayLabels'
+import { notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 const EMPTY_COUNTS: QueueStatusCounts = {
@@ -89,15 +89,6 @@ export function QueuePage({
   const [queuePatient, setQueuePatient] = useState<Patient | null>(null)
   const [historyPatient, setHistoryPatient] = useState<Patient | null>(null)
   const [vitalsEntry, setVitalsEntry] = useState<QueueEntry | null>(null)
-  const [statusMessage, setStatusMessage] = useState(
-    'Reception queue — search, register, intake, board, and history.',
-  )
-  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
-
-  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
-    setStatusMessage(message)
-    setStatusTone(tone)
-  }
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -309,8 +300,6 @@ export function QueuePage({
         tenantId={TENANT_ID}
         queueCounts={queueCounts}
       />
-
-      <StatusBanner message={statusMessage} tone={statusTone} />
 
       <div className="flex flex-wrap items-center justify-end gap-2.5">
         {canSeeConsultation ? (

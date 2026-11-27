@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { SubscriptionBillingPanel } from '../components/subscription/SubscriptionBillingPanel'
+import { StatusBanner } from '../components/ui/StatusBanner'
 import {
   useCreateSubscriptionCheckout,
   useCurrentSubscription,
@@ -9,12 +9,11 @@ import {
   useSubscriptionPlans,
 } from '../hooks/useSubscription'
 import { getActiveTenantId } from '../services/authService'
+import { notify } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 export function SubscriptionPage() {
   const TENANT_ID = getActiveTenantId()
-  const [statusMessage, setStatusMessage] = useState('')
-  const [error, setError] = useState('')
 
   const subscriptionQuery = useCurrentSubscription(TENANT_ID)
   const plansQuery = useSubscriptionPlans(TENANT_ID)
@@ -26,35 +25,31 @@ export function SubscriptionPage() {
   const isBusy =
     bankTransferMutation.isPending || checkoutMutation.isPending
 
+  const loadError = subscriptionQuery.error
+    ? toUserFacingMessage(
+        subscriptionQuery.error,
+        "Couldn't load subscription details.",
+      )
+    : undefined
+
   return (
     <main className="cp-page">
+      {loadError ? <StatusBanner message={loadError} tone="error" /> : null}
       <SubscriptionBillingPanel
         subscription={subscriptionQuery.data}
         plans={plansQuery.data ?? []}
         payments={paymentsQuery.data ?? []}
         invoices={invoicesQuery.data ?? []}
         isBusy={isBusy}
-        errorMessage={
-          error ||
-          (subscriptionQuery.error
-            ? toUserFacingMessage(
-                subscriptionQuery.error,
-                "Couldn't load subscription details.",
-              )
-            : undefined)
-        }
-        statusMessage={statusMessage}
         onSubmitBankTransfer={(input) => {
-          setError('')
-          setStatusMessage('')
           bankTransferMutation.mutate(input, {
             onSuccess: (result) => {
-              setStatusMessage(
+              notify.success(
                 `Bank transfer submitted (${result.payment.bankReference}). Invoice ${result.invoice.number} created — awaiting admin approval.`,
               )
             },
             onError: (err) => {
-              setError(
+              notify.error(
                 toUserFacingMessage(
                   err,
                   "Couldn't submit the bank transfer.",
@@ -64,8 +59,6 @@ export function SubscriptionPage() {
           })
         }}
         onCreateCheckout={(planCode) => {
-          setError('')
-          setStatusMessage('')
           checkoutMutation.mutate(
             {
               planCode,
@@ -74,13 +67,13 @@ export function SubscriptionPage() {
             },
             {
               onSuccess: (result) => {
-                setStatusMessage(
+                notify.success(
                   `Checkout created (${result.checkoutId}). Open ${result.checkoutUrl} to complete payment (gateway stub).`,
                 )
                 window.open(result.checkoutUrl, '_blank', 'noopener,noreferrer')
               },
               onError: (err) => {
-                setError(
+                notify.error(
                   toUserFacingMessage(err, "Couldn't start checkout."),
                 )
               },

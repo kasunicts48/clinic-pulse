@@ -11,6 +11,7 @@ import {
   subscriptionPaymentStatusLabel,
   subscriptionStatusLabel,
 } from '../../utils/displayLabels'
+import { StatusBanner } from '../ui/StatusBanner'
 
 export interface SubscriptionBillingPanelProps {
   subscription?: ClinicSubscription
@@ -102,14 +103,10 @@ export function SubscriptionBillingPanel({
         ) : null}
 
         {errorMessage ? (
-          <p className="rounded-2xl border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm text-danger">
-            {errorMessage}
-          </p>
+          <StatusBanner message={errorMessage} tone="error" />
         ) : null}
         {statusMessage ? (
-          <p className="rounded-2xl border border-emerald-200 bg-success-soft px-4 py-2.5 text-sm text-success">
-            {statusMessage}
-          </p>
+          <StatusBanner message={statusMessage} tone="success" />
         ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">

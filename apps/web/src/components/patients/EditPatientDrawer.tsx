@@ -13,6 +13,7 @@ import {
   CHRONIC_CONDITION_SUGGESTIONS,
   uniqueClinicalTags,
 } from '../../utils/clinicalFactorSuggestions'
+import { StatusBanner } from '../ui/StatusBanner'
 import { SuggestChipField } from '../ui/SuggestChipField'
 
 export interface EditPatientDrawerProps {
@@ -420,7 +421,7 @@ export function EditPatientDrawer({
             )}
 
             {errorMessage ? (
-              <p className="text-sm text-danger">{errorMessage}</p>
+              <StatusBanner message={errorMessage} tone="error" />
             ) : null}
           </div>
 

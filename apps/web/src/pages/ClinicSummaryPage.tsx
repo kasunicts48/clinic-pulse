@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { KpiCard } from '../components/layout/KpiCard'
-import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useAuth } from '../hooks/useAuth'
 import { useConfirm } from '../hooks/useConfirm'
 import {
@@ -27,6 +26,7 @@ import {
   userRoleLabel,
 } from '../utils/displayLabels'
 import { formatLkr } from '../utils/inventoryStock'
+import { notify } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 const PERIODS: { id: ClinicSummaryPeriod; label: string }[] = [
@@ -63,8 +63,6 @@ export function ClinicSummaryPage() {
   const TENANT_ID = getActiveTenantId()
   const showDoctorUi = isDoctorLevelEffectiveRole(effectiveRole)
   const [period, setPeriod] = useState<ClinicSummaryPeriod>('DAILY')
-  const [exportMessage, setExportMessage] = useState('')
-  const [exportTone, setExportTone] = useState<StatusTone>('neutral')
 
   const clinicQuery = useQuery({
     queryKey: ['clinic', TENANT_ID],
@@ -92,19 +90,17 @@ export function ClinicSummaryPage() {
         window.open(url, '_blank', 'noopener,noreferrer')
         setTimeout(() => URL.revokeObjectURL(url), 30_000)
       }
-      setExportMessage(
+      notify.success(
         `Exported ${file.filename} (PDPA ownership package). Audit log updated.`,
       )
-      setExportTone('success')
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', TENANT_ID],
       })
     },
     onError: (error: unknown) => {
-      setExportMessage(
+      notify.error(
         toUserFacingMessage(error, "Couldn't export clinic data."),
       )
-      setExportTone('error')
     },
   })
 
@@ -321,14 +317,6 @@ export function ClinicSummaryPage() {
               </button>
             ))}
           </div>
-          {exportMessage ? (
-            <StatusBanner
-              className="mt-2"
-              message={exportMessage}
-              tone={exportTone}
-            />
-          ) : null}
-
           <div className="mt-4 border-t border-border pt-3">
             <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">
               Recent audit events

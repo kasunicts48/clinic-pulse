@@ -11,7 +11,6 @@ import {
   RegisterPatientDrawer,
   type RegisterPatientPayload,
 } from '../components/queue/RegisterPatientDrawer'
-import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useAuth } from '../hooks/useAuth'
 import {
   isAssistantEffectiveRole,
@@ -27,6 +26,7 @@ import {
 } from '../services/clinicService'
 import type { Patient } from '../types/clinic'
 import type { UpdatePatientInput } from '../types/clinicApi'
+import { notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 const PAGE_SIZE = 20
@@ -48,15 +48,6 @@ export function PatientsPage() {
   const [queuePatient, setQueuePatient] = useState<Patient | null>(null)
   const [editPatient, setEditPatient] = useState<Patient | null>(null)
   const [editError, setEditError] = useState<string | null>(null)
-  const [statusMessage, setStatusMessage] = useState(
-    'Clinic patient directory — search, open profile, add to queue.',
-  )
-  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
-
-  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
-    setStatusMessage(message)
-    setStatusTone(tone)
-  }
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
@@ -198,8 +189,6 @@ export function PatientsPage() {
           Register patient
         </button>
       </div>
-
-      <StatusBanner message={statusMessage} tone={statusTone} />
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
         <section className="cp-card min-w-0">

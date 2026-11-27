@@ -5,7 +5,6 @@ import {
   COMMON_DISPENSARY_MEDICINES,
   PrescriptionBuilder,
 } from '../components/consultation/PrescriptionBuilder'
-import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import { useRolePreview } from '../hooks/useRolePreview'
 import { getActiveTenantId } from '../services/authService'
@@ -24,6 +23,7 @@ import {
   describeTemplateSummary,
   toTemplateItemPayload,
 } from '../utils/prescriptionTemplates'
+import { notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 type EditorMode = 'idle' | 'create' | 'edit'
@@ -53,15 +53,6 @@ export function TemplatesPage() {
   const [name, setName] = useState('')
   const [diagnosis, setDiagnosis] = useState('')
   const [items, setItems] = useState<PrescriptionItem[]>([])
-  const [statusMessage, setStatusMessage] = useState(
-    'Prepare multi-medicine quick prescriptions ahead of clinic.',
-  )
-  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
-
-  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
-    setStatusMessage(message)
-    setStatusTone(tone)
-  }
 
   const templatesQuery = useQuery({
     queryKey: templatesQueryKey,
@@ -213,8 +204,6 @@ export function TemplatesPage() {
           </p>
         )}
       </div>
-
-      <StatusBanner message={statusMessage} tone={statusTone} />
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
         <section className="cp-card min-w-0">

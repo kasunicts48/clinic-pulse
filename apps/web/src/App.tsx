@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AppShell, type AppNavId } from './components/layout/AppShell'
 import { SubscriptionStatusBanner } from './components/subscription/SubscriptionStatusBanner'
 import { ThemeToggle } from './components/layout/ThemeToggle'
+import { AppToaster } from './components/ui/AppToaster'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { ConfirmProvider } from './hooks/useConfirm'
 import {
@@ -35,7 +36,7 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
     },
     mutations: {
-      // Pages/components own visible feedback via onError + StatusBanner.
+      // Pages/components own visible feedback via onError + notify / StatusBanner.
       // Avoid relying on console-only failure reporting.
       throwOnError: false,
     },
@@ -257,6 +258,7 @@ function App() {
       <AuthProvider>
         <RolePreviewProvider>
           <ConfirmProvider>
+            <AppToaster />
             <AuthGate />
           </ConfirmProvider>
         </RolePreviewProvider>

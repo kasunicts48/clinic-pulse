@@ -13,7 +13,7 @@ import type {
   PrescriptionFrequency,
   PrescriptionItem,
 } from '../../types/clinic'
-import { StatusBanner } from '../ui/StatusBanner'
+import { notify } from '../../utils/notify'
 import {
   buildMedicineSuggestions,
   createEmptyPrescriptionItem,
@@ -503,30 +503,13 @@ export function PrescriptionBuilder({
     recentProp ?? loadRecentMedicines(tenantId),
   )
   const [focusItemId, setFocusItemId] = useState<string | null>(null)
-  const [warningMessage, setWarningMessage] = useState('')
-  const warningTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     setRecent(recentProp ?? loadRecentMedicines(tenantId))
   }, [tenantId, recentProp])
 
-  useEffect(() => {
-    return () => {
-      if (warningTimerRef.current !== null) {
-        window.clearTimeout(warningTimerRef.current)
-      }
-    }
-  }, [])
-
   const showDuplicateWarning = (message: string) => {
-    setWarningMessage(message)
-    if (warningTimerRef.current !== null) {
-      window.clearTimeout(warningTimerRef.current)
-    }
-    warningTimerRef.current = window.setTimeout(() => {
-      setWarningMessage('')
-      warningTimerRef.current = null
-    }, 3200)
+    notify.info(message)
   }
 
   const resolvedMedicines = useMemo(() => {
@@ -686,12 +669,6 @@ export function PrescriptionBuilder({
         prescribedItems={items}
         onAdd={addFromSuggestion}
       />
-
-      {warningMessage ? (
-        <div className="px-4 pt-3">
-          <StatusBanner message={warningMessage} tone="error" />
-        </div>
-      ) : null}
 
       {items.length === 0 ? (
         <div className="px-4 py-6 text-center">

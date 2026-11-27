@@ -10,9 +10,9 @@ import {
 } from '../../services/clinicService'
 import type { CreateClinicAssistantInput } from '../../types/clinic'
 import { userRoleLabel } from '../../utils/displayLabels'
+import { notify } from '../../utils/notify'
 import { toUserFacingMessage } from '../../utils/userFacingError'
 import { PasswordInput } from '../ui/PasswordInput'
-import { StatusBanner, type StatusTone } from '../ui/StatusBanner'
 
 export interface ClinicStaffPanelProps {
   tenantId: string
@@ -31,8 +31,6 @@ export function ClinicStaffPanel({
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
-  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
 
   const staffQuery = useQuery({
     queryKey: staffQueryKey,
@@ -50,14 +48,14 @@ export function ClinicStaffPanel({
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', tenantId],
       })
-      setStatusMessage(`Created assistant ${member.fullName} (${member.email}).`)
-      setStatusTone('success')
+      notify.success(
+        `Created assistant ${member.fullName} (${member.email}).`,
+      )
     },
     onError: (error: unknown) => {
-      setStatusMessage(
+      notify.error(
         toUserFacingMessage(error, "Couldn't create the assistant account."),
       )
-      setStatusTone('error')
     },
   })
 
@@ -69,14 +67,12 @@ export function ClinicStaffPanel({
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', tenantId],
       })
-      setStatusMessage(`Deactivated ${member.fullName}.`)
-      setStatusTone('success')
+      notify.success(`Deactivated ${member.fullName}.`)
     },
     onError: (error: unknown) => {
-      setStatusMessage(
+      notify.error(
         toUserFacingMessage(error, "Couldn't deactivate the assistant."),
       )
-      setStatusTone('error')
     },
   })
 
@@ -87,14 +83,12 @@ export function ClinicStaffPanel({
       await queryClient.invalidateQueries({
         queryKey: ['audit-logs', tenantId],
       })
-      setStatusMessage(`Activated ${member.fullName}.`)
-      setStatusTone('success')
+      notify.success(`Activated ${member.fullName}.`)
     },
     onError: (error: unknown) => {
-      setStatusMessage(
+      notify.error(
         toUserFacingMessage(error, "Couldn't activate the assistant."),
       )
-      setStatusTone('error')
     },
   })
 
@@ -108,18 +102,16 @@ export function ClinicStaffPanel({
     }) => updateClinicAssistantRevenue(tenantId, userId, restrictRevenue),
     onSuccess: async (member) => {
       await queryClient.invalidateQueries({ queryKey: staffQueryKey })
-      setStatusMessage(
+      notify.success(
         member.restrictRevenue
           ? `Revenue hidden for ${member.fullName}.`
           : `Revenue visible for ${member.fullName}.`,
       )
-      setStatusTone('success')
     },
     onError: (error: unknown) => {
-      setStatusMessage(
+      notify.error(
         toUserFacingMessage(error, "Couldn't update revenue restriction."),
       )
-      setStatusTone('error')
     },
   })
 
@@ -161,10 +153,6 @@ export function ClinicStaffPanel({
             : `${activeAssistants} / ${maxSeats} assistants`}
         </p>
       </div>
-
-      {statusMessage ? (
-        <StatusBanner message={statusMessage} tone={statusTone} />
-      ) : null}
 
       {staffQuery.isLoading ? (
         <p className="text-sm text-muted">Loading staff…</p>

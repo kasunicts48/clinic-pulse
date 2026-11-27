@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { BrandMark } from '../components/layout/BrandMark'
 import { PasswordInput } from '../components/ui/PasswordInput'
+import { StatusBanner } from '../components/ui/StatusBanner'
 import { useAuth } from '../hooks/useAuth'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
@@ -160,9 +161,13 @@ export function RegisterPage({ onGoLogin }: RegisterPageProps) {
           />
 
           {error ? (
-            <p className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger sm:col-span-2">
-              {error}
-            </p>
+            <div className="sm:col-span-2">
+              <StatusBanner
+                message={error}
+                tone="error"
+                onDismiss={() => setError('')}
+              />
+            </div>
           ) : null}
 
           <button

@@ -19,10 +19,10 @@ import {
   substituteDispenseItem,
   type CompleteDispensingResult,
 } from '../services/clinicService'
-import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 import type { UserRole } from '../types/clinic'
 import { paymentStatusLabel } from '../utils/displayLabels'
 import { formatLkr } from '../utils/inventoryStock'
+import { notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 type DispenseActor = Extract<UserRole, 'CLINIC_DOCTOR' | 'CLINIC_ASSISTANT'>
@@ -37,21 +37,9 @@ export function DispensingPage({
   const queryClient = useQueryClient()
   const TENANT_ID = getActiveTenantId()
   const [actorRole, setActorRole] = useState<DispenseActor>('CLINIC_ASSISTANT')
-  const [statusMessage, setStatusMessage] = useState(
-    'Dispense in-house items, record substitutions, then bill to deduct stock.',
-  )
-  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
   const [selectedQueueEntryId, setSelectedQueueEntryId] = useState<string | null>(
     preferredQueueEntryId,
   )
-
-  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
-    setStatusMessage(message)
-    setStatusTone(tone)
-    if (tone === 'error') {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    }
-  }
   const [billContext, setBillContext] = useState<CompleteDispensingResult | null>(
     null,
   )
@@ -185,8 +173,6 @@ export function DispensingPage({
 
   return (
     <div className="cp-page">
-      <StatusBanner message={statusMessage} tone={statusTone} />
-
       <div className="cp-card flex flex-wrap items-center justify-end gap-2 p-3">
         <div
           className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-0.5"

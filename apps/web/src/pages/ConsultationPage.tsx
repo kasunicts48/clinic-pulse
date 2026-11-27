@@ -50,8 +50,8 @@ import {
   mergeTemplateItemsIntoPrescription,
   toTemplateItemPayload,
 } from '../utils/prescriptionTemplates'
+import { notify, notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
-import { StatusBanner, type StatusTone } from '../components/ui/StatusBanner'
 
 function createEmptyConsultationForm(): ConsultationFormValues {
   return {
@@ -133,17 +133,6 @@ export function ConsultationPage({
   )
   const [safetyAcknowledged, setSafetyAcknowledged] = useState(false)
   const [isPrintOpen, setIsPrintOpen] = useState(false)
-  const [statusMessage, setStatusMessage] = useState(
-    'Chart and prescribe — safety alerts block finalize until acknowledged.',
-  )
-  const [statusTone, setStatusTone] = useState<StatusTone>('neutral')
-  const setStatus = (message: string, tone: StatusTone = 'neutral') => {
-    setStatusMessage(message)
-    setStatusTone(tone)
-    if (tone === 'error') {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    }
-  }
   const [activeEntryId, setActiveEntryId] = useState<string | null>(
     preferredQueueEntryId,
   )
@@ -382,8 +371,7 @@ export function ConsultationPage({
         (entry) => entry.status === 'WAITING',
       )
       setActiveEntryId(nextWaiting?.id ?? null)
-      setStatusMessage('')
-      setStatusTone('neutral')
+      notify.success('Consultation finalized — sent to dispensing.')
     },
     onError: (error: unknown) => {
       setStatus(toUserFacingMessage(error, "Couldn't finalize the consultation."), 'error')
@@ -470,9 +458,7 @@ export function ConsultationPage({
             Back to Queue
           </button>
         </div>
-      ) : (
-        <StatusBanner message={statusMessage} tone={statusTone} />
-      )}
+      ) : null}
 
       <div className="cp-card flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -603,12 +589,7 @@ export function ConsultationPage({
                   strength: draft.strength,
                 })
                 if (duplicate) {
-                  setStatus(duplicate.message, 'error')
-                  window.setTimeout(() => {
-                    setStatusMessage((prev) =>
-                      prev === duplicate.message ? '' : prev,
-                    )
-                  }, 3200)
+                  notify.info(duplicate.message)
                   return
                 }
                 setPrescriptionItems((prev) => [

@@ -4,6 +4,7 @@ import {
   suggestTemplateName,
   summarizeMedicineLines,
 } from '../../utils/prescriptionTemplates'
+import { StatusBanner } from '../ui/StatusBanner'
 
 export interface SaveQuickPrescriptionModalProps {
   open: boolean
@@ -204,7 +205,7 @@ export function SaveQuickPrescriptionModal({
           ) : null}
 
           {errorMessage ? (
-            <p className="text-sm text-danger">{errorMessage}</p>
+            <StatusBanner message={errorMessage} tone="error" />
           ) : null}
 
           <div className="flex justify-end gap-2 pt-1">
