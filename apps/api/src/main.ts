@@ -52,8 +52,13 @@ async function bootstrap() {
     }),
   );
 
+  // PaaS (Railway) injects PORT and expects that exact bind.
+  // Locally, fall back to finding a free port near the preferred one.
   const preferredPort = Number(process.env.PORT ?? 3000);
-  const port = await findAvailablePort(preferredPort);
+  const port =
+    process.env.PORT != null && process.env.PORT !== ''
+      ? preferredPort
+      : await findAvailablePort(preferredPort);
   await app.listen(port);
   logger.log(`API listening on http://localhost:${port}`);
 }

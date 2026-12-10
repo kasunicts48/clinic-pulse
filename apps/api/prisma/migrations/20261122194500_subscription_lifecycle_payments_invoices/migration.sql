@@ -4,18 +4,19 @@ CREATE TYPE "SubscriptionPaymentMethod" AS ENUM ('BANK_TRANSFER', 'CARD_GATEWAY'
 CREATE TYPE "SubscriptionPaymentStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'COMPLETED', 'FAILED');
 CREATE TYPE "SubscriptionInvoiceType" AS ENUM ('INVOICE', 'RECEIPT');
 
--- Remap legacy enum values before altering SubscriptionStatus
-ALTER TYPE "SubscriptionStatus" ADD VALUE IF NOT EXISTS 'GRACE_PERIOD';
-
-UPDATE "subscriptions" SET status = 'GRACE_PERIOD' WHERE status = 'PAST_DUE';
-UPDATE "subscriptions" SET status = 'EXPIRED' WHERE status = 'CANCELLED';
-
--- Recreate SubscriptionStatus enum without PAST_DUE / CANCELLED
+-- Recreate SubscriptionStatus without using a newly-added enum value in the
+-- same transaction (Postgres 55P04: unsafe use of new enum value).
 CREATE TYPE "SubscriptionStatus_new" AS ENUM ('TRIAL', 'ACTIVE', 'GRACE_PERIOD', 'EXPIRED', 'SUSPENDED');
 ALTER TABLE "subscriptions" ALTER COLUMN "status" DROP DEFAULT;
 ALTER TABLE "subscriptions"
   ALTER COLUMN "status" TYPE "SubscriptionStatus_new"
-  USING ("status"::text::"SubscriptionStatus_new");
+  USING (
+    CASE "status"::text
+      WHEN 'PAST_DUE' THEN 'GRACE_PERIOD'
+      WHEN 'CANCELLED' THEN 'EXPIRED'
+      ELSE "status"::text
+    END::"SubscriptionStatus_new"
+  );
 ALTER TYPE "SubscriptionStatus" RENAME TO "SubscriptionStatus_old";
 ALTER TYPE "SubscriptionStatus_new" RENAME TO "SubscriptionStatus";
 DROP TYPE "SubscriptionStatus_old";

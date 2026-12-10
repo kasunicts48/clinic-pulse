@@ -1,0 +1,12 @@
+# Railway Free — Nest API (clinic-pulse)
+# Service root must be apps/api
+
+[build]
+builder = "NIXPACKS"
+# Railpack already runs install; re-running npm ci hits EBUSY on mounted node_modules/.cache
+buildCommand = "npx prisma generate && npm run build"
+
+[deploy]
+startCommand = "npm run start:prod"
+preDeployCommand = "npx prisma migrate deploy"
+restartPolicyType = "ON_FAILURE"
