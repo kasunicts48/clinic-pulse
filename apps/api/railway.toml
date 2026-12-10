@@ -3,7 +3,8 @@
 
 [build]
 builder = "NIXPACKS"
-buildCommand = "npm ci && npx prisma generate && npm run build"
+# Railpack already runs install; re-running npm ci hits EBUSY on mounted node_modules/.cache
+buildCommand = "npx prisma generate && npm run build"
 
 [deploy]
 startCommand = "npm run start:prod"
