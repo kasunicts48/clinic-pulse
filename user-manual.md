@@ -577,4 +577,3 @@ Consultation finalize sends the visit into the dispensing path. Dispensing compl
 
 ---
 
-*This manual reflects the ClinicPulse web application behavior as implemented in the monorepo. Backend enforcement (tenant scoping, atomic finalize/dispense, subscription write locks) is required for the guarantees above; if an action fails, trust the on-screen error and subscription banner.*
