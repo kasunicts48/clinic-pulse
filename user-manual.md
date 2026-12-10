@@ -576,4 +576,3 @@ Consultation finalize sends the visit into the dispensing path. Dispensing compl
 | Master catalog | Platform drug list imported into clinic inventory |
 
 ---
-
