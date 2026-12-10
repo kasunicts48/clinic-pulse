@@ -79,7 +79,7 @@ export function ConnectionStatusChip({
       title="Connected to ClinicPulse"
     >
       <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      Online
+      Live
     </span>
   )
 }
