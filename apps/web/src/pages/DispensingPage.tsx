@@ -91,8 +91,9 @@ export function DispensingPage({
     queryFn: () => listSubstitutionLogs(TENANT_ID),
   })
 
-  const invalidateAll = async () => {
-    await Promise.all([
+  const invalidateAll = () => {
+    // Fire-and-forget so bill/dispense success UI is not blocked on refetch.
+    void Promise.all([
       queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
       queryClient.invalidateQueries({ queryKey: ['inventory', TENANT_ID] }),
       queryClient.invalidateQueries({ queryKey: ['substitution-logs', TENANT_ID] }),
@@ -107,8 +108,8 @@ export function DispensingPage({
         ...request,
         substitutedByRole: actorRole,
       }),
-    onSuccess: async (result) => {
-      await invalidateAll()
+    onSuccess: (result) => {
+      invalidateAll()
       setStatus(
         `Dispensing change recorded: ${result.log.originalMedicine} → ${result.log.substitutedMedicine}`,
         'success',
@@ -125,8 +126,8 @@ export function DispensingPage({
   const completeMutation = useMutation({
     mutationFn: (consultationId: string) =>
       completeDispensing(TENANT_ID, consultationId),
-    onSuccess: async (result) => {
-      await invalidateAll()
+    onSuccess: (result) => {
+      invalidateAll()
       const summary = result.deductions
         .map((row) => `${row.medicineName} −${row.looseQuantity}`)
         .join('; ')
@@ -180,8 +181,8 @@ export function DispensingPage({
         execute: () => createBill(TENANT_ID, input),
       })
     },
-    onSuccess: async (result) => {
-      await invalidateAll()
+    onSuccess: (result) => {
+      invalidateAll()
       if (result.outcome === 'queued') {
         setSavedBillId(null)
         setBillContext(null)

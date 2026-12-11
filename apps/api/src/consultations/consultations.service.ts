@@ -77,14 +77,6 @@ export class ConsultationsService {
       );
     }
 
-    const patient = await this.prisma.patient.findFirst({
-      where: { id: dto.patientId, tenantId },
-      select: { id: true },
-    });
-    if (!patient) {
-      throw new NotFoundException(`Patient '${dto.patientId}' was not found`);
-    }
-
     if (dto.followUpDate && dto.followUpDate < tomorrowLocalDateOnly()) {
       throw new BadRequestException(FOLLOW_UP_DATE_MUST_BE_FUTURE);
     }

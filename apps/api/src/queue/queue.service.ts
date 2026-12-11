@@ -40,8 +40,10 @@ export class QueueService {
       include: {
         patient: {
           include: {
+            // Cap history on the live board — full history comes from patient APIs.
             visitRecords: {
               orderBy: { visitDate: 'desc' },
+              take: 25,
             },
           },
         },
@@ -59,6 +61,7 @@ export class QueueService {
       include: {
         visitRecords: {
           orderBy: { visitDate: 'desc' },
+          take: 25,
         },
       },
     });
@@ -123,6 +126,7 @@ export class QueueService {
             include: {
               visitRecords: {
                 orderBy: { visitDate: 'desc' },
+                take: 25,
               },
             },
           },
@@ -152,6 +156,7 @@ export class QueueService {
           include: {
             visitRecords: {
               orderBy: { visitDate: 'desc' },
+              take: 25,
             },
           },
         },
@@ -247,6 +252,7 @@ export class QueueService {
             include: {
               visitRecords: {
                 orderBy: { visitDate: 'desc' },
+                take: 25,
               },
             },
           },

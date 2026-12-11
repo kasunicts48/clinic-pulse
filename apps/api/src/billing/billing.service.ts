@@ -42,7 +42,10 @@ export class BillingService {
       include: {
         patient: {
           include: {
-            visitRecords: { orderBy: { visitDate: 'desc' } },
+            visitRecords: {
+              orderBy: { visitDate: 'desc' },
+              take: 25,
+            },
           },
         },
         consultation: {
@@ -225,13 +228,7 @@ export class BillingService {
           prescriptionItems: { orderBy: { sortOrder: 'asc' } },
           bill: { select: { id: true } },
           queueEntry: {
-            include: {
-              patient: {
-                include: {
-                  visitRecords: { orderBy: { visitDate: 'desc' } },
-                },
-              },
-            },
+            select: { id: true, status: true },
           },
         },
       });
@@ -383,9 +380,13 @@ export class BillingService {
         where: { id: consultation.queueEntryId },
         data: { status: QueueStatus.COMPLETED },
         include: {
+          // Finalize response only needs patient identity; history is loaded via patient APIs.
           patient: {
             include: {
-              visitRecords: { orderBy: { visitDate: 'desc' } },
+              visitRecords: {
+                orderBy: { visitDate: 'desc' },
+                take: 10,
+              },
             },
           },
         },

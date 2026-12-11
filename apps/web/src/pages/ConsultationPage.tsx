@@ -356,30 +356,28 @@ export function ConsultationPage({
         tenantId: TENANT_ID,
         payload: { opType: 'finalizeConsultation', input },
         execute: async () => {
-          await updateQueueStatus(TENANT_ID, queueEntryId, 'IN_CONSULTATION')
+          // Avoid a second round-trip when already in consult; save() sets READY_FOR_DISPENSING.
+          if (activeEntry.status !== 'IN_CONSULTATION') {
+            await updateQueueStatus(TENANT_ID, queueEntryId, 'IN_CONSULTATION')
+          }
           const consultation = await saveConsultation(TENANT_ID, input)
           return { consultation, queueEntryId }
         },
       })
       return { result, queueEntryId }
     },
-    onSuccess: async ({ result, queueEntryId }) => {
-      if (result.outcome === 'queued') {
-        patchTodayQueueStatus(
-          queryClient,
-          TENANT_ID,
-          queueEntryId,
-          'READY_FOR_DISPENSING',
-        )
-      } else {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
-          queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
-        ])
-        await queryClient.refetchQueries({
-          queryKey: ['queue', TENANT_ID, 'today'],
-        })
-      }
+    onSuccess: ({ result, queueEntryId }) => {
+      // Optimistic UI first — don't block finalize feedback on queue/dispensing refetch.
+      patchTodayQueueStatus(
+        queryClient,
+        TENANT_ID,
+        queueEntryId,
+        'READY_FOR_DISPENSING',
+      )
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
+        queryClient.invalidateQueries({ queryKey: ['dispensing', TENANT_ID] }),
+      ])
 
       setForm(createEmptyConsultationForm())
       setPrescriptionItems([])
