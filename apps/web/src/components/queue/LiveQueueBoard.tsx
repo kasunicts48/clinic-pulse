@@ -170,7 +170,7 @@ function QueueBoardRow({
       <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_17.5rem] lg:items-start lg:gap-4">
         <div className="min-w-0 space-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="inline-flex shrink-0 rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white dark:text-slate-950">
+            <span className="inline-flex shrink-0 rounded-xl border border-accent bg-accent px-2.5 py-1 font-mono text-sm font-semibold text-white">
               {entry.tokenNumber}
             </span>
             <p className="min-w-0 truncate text-base font-semibold text-ink">

@@ -314,7 +314,7 @@ export function AddToQueueModal({
                   aria-pressed={visitType === 'WALK_IN'}
                   className={`rounded-md border px-3 py-2 text-sm font-medium ${
                     visitType === 'WALK_IN'
-                      ? 'border-accent bg-accent text-white dark:text-gray-950'
+                      ? 'border-accent bg-accent text-white'
                       : 'border-border-strong bg-surface text-ink-secondary hover:bg-canvas'
                   }`}
                 >
@@ -326,7 +326,7 @@ export function AddToQueueModal({
                   aria-pressed={visitType === 'APPOINTMENT'}
                   className={`rounded-md border px-3 py-2 text-sm font-medium ${
                     visitType === 'APPOINTMENT'
-                      ? 'border-accent bg-accent text-white dark:text-gray-950'
+                      ? 'border-accent bg-accent text-white'
                       : 'border-border-strong bg-surface text-ink-secondary hover:bg-canvas'
                   }`}
                 >

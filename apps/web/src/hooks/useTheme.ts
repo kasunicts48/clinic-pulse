@@ -11,9 +11,7 @@ function readInitialTheme(): ThemeMode {
   } catch {
     // ignore
   }
-  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    return 'dark'
-  }
+  // Default is always light (ignore OS prefers-color-scheme).
   return 'light'
 }
 

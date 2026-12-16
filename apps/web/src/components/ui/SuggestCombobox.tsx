@@ -224,7 +224,7 @@ export function SuggestCombobox({
                 tabIndex={-1}
                 className={`block w-full px-3 py-2 text-left text-sm ${
                   index === activeIndex
-                    ? 'bg-accent text-white dark:text-slate-950'
+                    ? 'bg-accent text-white'
                     : 'text-ink hover:bg-canvas'
                 }`}
                 onMouseDown={(event) => {

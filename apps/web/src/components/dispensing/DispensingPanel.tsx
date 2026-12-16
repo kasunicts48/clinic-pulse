@@ -325,7 +325,7 @@ export function DispensingPanel({
                   }}
                   className={`w-full cursor-pointer cp-section-chrome text-left text-sm transition duration-200 active:scale-[0.99] ${
                     selected
-                      ? 'bg-accent text-white dark:text-slate-950'
+                      ? 'bg-accent text-white'
                       : 'text-ink hover:bg-surface-muted'
                   }`}
                 >

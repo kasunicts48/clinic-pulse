@@ -233,7 +233,7 @@ export function DispensingPage({
             onClick={() => setActorRole('CLINIC_DOCTOR')}
             className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition duration-200 active:scale-[0.98] ${
               actorRole === 'CLINIC_DOCTOR'
-                ? 'bg-accent text-white dark:text-slate-950'
+                ? 'bg-accent text-white'
                 : 'text-muted hover:bg-surface hover:text-ink'
             }`}
           >

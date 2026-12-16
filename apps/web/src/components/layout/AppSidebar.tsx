@@ -106,13 +106,13 @@ function NavButton({
         collapsed ? 'justify-center px-2 py-2.5' : 'px-2.5 py-2'
       } ${
         active
-          ? 'bg-accent text-white shadow-sm dark:text-slate-950'
+          ? 'bg-accent text-white shadow-sm'
           : 'text-ink-secondary hover:bg-surface-muted/70 hover:text-ink'
       }`}
     >
       <span
         className={`relative inline-flex shrink-0 items-center justify-center ${
-          active ? 'text-white dark:text-slate-950' : 'text-muted group-hover:text-ink'
+          active ? 'text-white' : 'text-muted group-hover:text-ink'
         }`}
       >
         <NavIcon id={item.id} />
@@ -132,7 +132,7 @@ function NavButton({
             <span
               className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                 active
-                  ? 'bg-white/20 text-white dark:bg-slate-950/15 dark:text-slate-950'
+                  ? 'bg-white/20 text-white'
                   : 'bg-surface-muted text-ink'
               }`}
             >

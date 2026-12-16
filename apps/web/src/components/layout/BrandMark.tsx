@@ -13,6 +13,11 @@ const SRC: Record<BrandMarkVariant, string> = {
   logo: '/clinicpulse-logo.png',
 }
 
+/**
+ * Wordmark navy “Clinic” text sinks on blue dark UI; black plates also merge.
+ * Dark mode uses screen blend (no extra background) so black drops out and
+ * navy/cyan lift against the surface.
+ */
 export function BrandMark({
   variant = 'icon',
   className = '',
@@ -27,7 +32,7 @@ export function BrandMark({
       <img
         src={SRC[variant]}
         alt={title}
-        className={`block h-full w-full bg-transparent object-contain object-center ${imgClassName}`}
+        className={`block h-full w-full object-contain object-center dark:mix-blend-screen dark:brightness-110 ${imgClassName}`}
         draggable={false}
       />
     </span>

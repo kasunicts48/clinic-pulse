@@ -403,7 +403,7 @@ function CountChip({
     tone === 'success'
       ? 'border-emerald-200 bg-success-soft text-success'
       : tone === 'warn'
-        ? 'border-amber-200 bg-amber-50 text-amber-900'
+        ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100'
         : 'border-border bg-canvas text-ink-secondary'
   return (
     <span
@@ -428,7 +428,7 @@ function SummaryTile({
     tone === 'success'
       ? 'border-emerald-200 bg-success-soft text-success'
       : tone === 'warn'
-        ? 'border-amber-200 bg-amber-50 text-amber-900'
+        ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100'
         : tone === 'danger'
           ? 'border-danger/30 bg-danger-soft text-danger'
           : 'border-border bg-canvas text-ink'

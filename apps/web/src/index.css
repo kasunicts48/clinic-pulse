@@ -28,24 +28,25 @@
 }
 
 .dark {
-  --color-canvas: #09090b;
-  --color-surface: #121214;
-  --color-surface-muted: #1c1c1f;
-  --color-border: #27272a;
-  --color-border-strong: #3f3f46;
-  --color-ink: #fafafa;
-  --color-ink-secondary: #d4d4d8;
-  --color-muted: #a1a1aa;
-  --color-accent: #60a5fa;
+  /* Navy blue dark — deep navy canvas, slightly lifted cards */
+  --color-canvas: #0a1628;
+  --color-surface: #12233d;
+  --color-surface-muted: #1a3358;
+  --color-border: #2a4a73;
+  --color-border-strong: #3d6291;
+  --color-ink: #f8fafc;
+  --color-ink-secondary: #dbe7f5;
+  --color-muted: #9db4d1;
+  --color-accent: #2563eb;
   --color-accent-soft: #1e3a8a;
-  --color-danger: #f87171;
-  --color-danger-soft: #450a0a;
-  --color-warning: #facc15;
-  --color-warning-soft: #713f12;
-  --color-success: #4ade80;
-  --color-success-soft: #14532d;
-  --shadow-card: 4px 8px 16px rgba(0, 0, 0, 0.45);
-  --shadow-card-hover: 6px 12px 20px rgba(0, 0, 0, 0.55);
+  --color-danger: #fca5a5;
+  --color-danger-soft: #7f1d1d;
+  --color-warning: #fde047;
+  --color-warning-soft: #854d0e;
+  --color-success: #86efac;
+  --color-success-soft: #166534;
+  --shadow-card: 4px 10px 22px rgba(4, 12, 28, 0.45);
+  --shadow-card-hover: 6px 14px 26px rgba(4, 12, 28, 0.55);
 }
 
 @layer base {
@@ -183,7 +184,7 @@
   }
 
   .cp-btn-primary {
-    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-accent px-3 py-1.5 text-sm font-semibold tracking-tight text-white transition duration-150 hover:brightness-110 active:translate-x-px active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-x-0 disabled:active:translate-y-0 dark:text-zinc-950;
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-accent px-3 py-1.5 text-sm font-semibold tracking-tight text-white transition duration-150 hover:brightness-110 active:translate-x-px active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-x-0 disabled:active:translate-y-0;
     background-image: linear-gradient(
       135deg,
       var(--color-accent) 0%,
@@ -209,7 +210,7 @@
   }
 
   .cp-chip-active {
-    @apply inline-flex cursor-pointer items-center rounded-md border border-accent px-2.5 py-1 text-sm font-semibold tracking-tight text-white transition duration-150 hover:brightness-110 active:translate-x-px active:translate-y-px dark:text-zinc-950;
+    @apply inline-flex cursor-pointer items-center rounded-md border border-accent px-2.5 py-1 text-sm font-semibold tracking-tight text-white transition duration-150 hover:brightness-110 active:translate-x-px active:translate-y-px;
     background-image: linear-gradient(
       135deg,
       var(--color-accent) 0%,

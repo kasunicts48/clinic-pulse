@@ -146,7 +146,7 @@ function SuggestionList({
             tabIndex={-1}
             className={`block w-full cursor-pointer px-2.5 py-2 text-left text-sm transition duration-100 ${
               index === activeIndex
-                ? 'bg-accent text-white dark:text-gray-950'
+                ? 'bg-accent text-white'
                 : 'text-ink hover:bg-canvas'
             }`}
             onMouseDown={(event) => {

@@ -50,7 +50,7 @@ export function RolePreviewSwitcher() {
           onClick={() => setPreviewRole('CLINIC_DOCTOR')}
           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition duration-200 active:scale-[0.98] sm:text-xs ${
             selected === 'CLINIC_DOCTOR'
-              ? 'bg-accent text-white dark:text-slate-950'
+              ? 'bg-accent text-white'
               : 'text-muted hover:bg-surface hover:text-ink'
           }`}
           aria-pressed={selected === 'CLINIC_DOCTOR'}

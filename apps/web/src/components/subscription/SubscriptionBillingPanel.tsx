@@ -128,7 +128,7 @@ export function SubscriptionBillingPanel({
                 onClick={() => setPlanCode(plan.code)}
                 className={`cp-tile cp-tile-pad cursor-pointer text-left transition duration-200 active:scale-[0.99] ${
                   selected
-                    ? 'border-accent bg-accent text-white shadow-sm dark:text-slate-950'
+                    ? 'border-accent bg-accent text-white shadow-sm'
                     : 'text-ink hover:border-border-strong hover:bg-surface'
                 }`}
               >
