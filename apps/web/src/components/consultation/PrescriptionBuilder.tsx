@@ -6,7 +6,9 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type RefObject,
 } from 'react'
+import { FloatingList } from '../ui/FloatingList'
 import type {
   DispenseSource,
   MealTiming,
@@ -108,6 +110,8 @@ export interface PrescriptionBuilderProps {
 
 type SuggestionListProps = {
   listId: string
+  anchorRef: RefObject<HTMLElement | null>
+  open: boolean
   suggestions: MedicineSuggestion[]
   activeIndex: number
   onPick: (med: MedicineSuggestion) => void
@@ -115,6 +119,8 @@ type SuggestionListProps = {
 
 function SuggestionList({
   listId,
+  anchorRef,
+  open,
   suggestions,
   activeIndex,
   onPick,
@@ -123,10 +129,11 @@ function SuggestionList({
     return null
   }
   return (
-    <ul
+    <FloatingList
       id={listId}
-      role="listbox"
-      className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-border bg-surface shadow-lg"
+      anchorRef={anchorRef}
+      open={open}
+      maxHeight={224}
     >
       {suggestions.map((med, index) => (
         <li
@@ -152,7 +159,7 @@ function SuggestionList({
               {med.inStock ? (
                 <span
                   className={`shrink-0 text-[10px] font-semibold uppercase ${
-                    index === activeIndex ? 'text-white/80' : 'text-teal-700'
+                    index === activeIndex ? 'text-white/80' : 'text-accent'
                   }`}
                 >
                   In stock
@@ -169,7 +176,7 @@ function SuggestionList({
           </button>
         </li>
       ))}
-    </ul>
+    </FloatingList>
   )
 }
 
@@ -318,14 +325,14 @@ function MedicineAutocompleteField({
         className="cp-input min-h-9"
         autoComplete="off"
       />
-      {open ? (
-        <SuggestionList
-          listId={listId}
-          suggestions={suggestions}
-          activeIndex={activeIndex}
-          onPick={applyMedicine}
-        />
-      ) : null}
+      <SuggestionList
+        listId={listId}
+        anchorRef={inputRef}
+        open={open}
+        suggestions={suggestions}
+        activeIndex={activeIndex}
+        onPick={applyMedicine}
+      />
     </div>
   )
 }
@@ -421,7 +428,7 @@ function QuickAddMedicineBar({
   }
 
   return (
-    <div className="space-y-2 border-b border-border px-4 py-3">
+    <div className="space-y-2 border-b border-border cp-section-chrome">
       <div className="relative">
         <label htmlFor="rx-quick-add" className="sr-only">
           Quick add medicine
@@ -454,14 +461,14 @@ function QuickAddMedicineBar({
           className="cp-input min-h-10"
           autoComplete="off"
         />
-        {open && suggestions.length > 0 ? (
-          <SuggestionList
-            listId={listId}
-            suggestions={suggestions}
-            activeIndex={activeIndex}
-            onPick={(med) => pick(med, { openSuggestions: false })}
-          />
-        ) : null}
+        <SuggestionList
+          listId={listId}
+          anchorRef={inputRef}
+          open={open && suggestions.length > 0}
+          suggestions={suggestions}
+          activeIndex={activeIndex}
+          onPick={(med) => pick(med, { openSuggestions: false })}
+        />
       </div>
       {availableRecent.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -646,7 +653,7 @@ export function PrescriptionBuilder({
 
   return (
     <section className="cp-card min-w-0 overflow-hidden" aria-label="Prescription builder">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border cp-section-chrome">
         <div>
           <h2 className="text-base font-semibold text-ink">Prescription</h2>
           <p className="text-sm text-muted">
@@ -691,7 +698,7 @@ export function PrescriptionBuilder({
                 : null
 
             return (
-              <li key={item.id} className="space-y-2 px-4 py-3">
+              <li key={item.id} className="space-y-2 cp-section-chrome">
                 <p className="text-xs font-semibold tracking-wide text-muted uppercase">
                   Item {index + 1}
                 </p>
@@ -829,7 +836,7 @@ export function PrescriptionBuilder({
                           className={`min-w-0 flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold ${
                             item.dispenseSource === value
                               ? value === 'IN_HOUSE'
-                                ? 'bg-teal-700 text-white'
+                                ? 'bg-accent text-white'
                                 : 'bg-ink-secondary text-white'
                               : 'text-muted hover:bg-surface'
                           }`}

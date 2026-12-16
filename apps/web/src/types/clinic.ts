@@ -41,6 +41,11 @@ export type CreateClinicAssistantInput = {
   password: string
 }
 
+export type UpdateClinicAssistantInput = {
+  fullName?: string
+  email?: string
+}
+
 export type ClinicSummaryPeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY'
 
 export interface ClinicSummaryMedicineStat {
@@ -101,6 +106,8 @@ export interface Patient {
   address: string
   allergies: string[]
   chronicConditions: string[]
+  /** Soft-archive flag; inactive patients are hidden from default directory/search. */
+  isActive: boolean
   visitHistory: VisitRecord[]
 }
 
@@ -208,6 +215,8 @@ export interface InventoryItem {
   reorderLevelLoose: number
   unitCostPerLoose: number
   sellingPricePerLoose: number
+  /** Soft-archive flag; inactive batches are hidden from default list/dispense. */
+  isActive: boolean
 }
 
 export interface SubstitutionLogEntry {

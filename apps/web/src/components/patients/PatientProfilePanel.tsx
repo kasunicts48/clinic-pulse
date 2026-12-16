@@ -18,9 +18,12 @@ export interface PatientProfilePanelProps {
   todayQueueEntry: QueueEntry | null
   recentBills: BillRecord[]
   hideRevenue: boolean
+  isArchiveBusy?: boolean
   onAddToQueue: () => void
   onEditPatient: () => void
   onPrint: () => void
+  onArchivePatient?: () => void
+  onRestorePatient?: () => void
 }
 
 function genderLabel(gender: Patient['gender']): string {
@@ -48,9 +51,12 @@ export function PatientProfilePanel({
   todayQueueEntry,
   recentBills,
   hideRevenue,
+  isArchiveBusy = false,
   onAddToQueue,
   onEditPatient,
   onPrint,
+  onArchivePatient,
+  onRestorePatient,
 }: PatientProfilePanelProps) {
   const visits = [...patient.visitHistory].sort((a, b) =>
     b.visitDate.localeCompare(a.visitDate),
@@ -59,6 +65,7 @@ export function PatientProfilePanel({
     todayQueueEntry !== null &&
     todayQueueEntry.status !== 'COMPLETED' &&
     todayQueueEntry.status !== 'CANCELLED'
+  const isActive = patient.isActive !== false
 
   return (
     <div className="space-y-4" id="patient-profile-print">
@@ -69,6 +76,7 @@ export function PatientProfilePanel({
             {patient.clinicPatientCode}
             {patient.nic ? ` · NIC ${patient.nic}` : ''}
             {` · ${genderLabel(patient.gender)} · ${patient.age}y`}
+            {!isActive ? ' · Archived' : ''}
           </p>
           <p className="mt-1 text-sm text-ink-secondary">
             {patient.phone}
@@ -79,18 +87,25 @@ export function PatientProfilePanel({
           <button
             type="button"
             className="cp-btn-primary"
-            disabled={inQueueToday}
+            disabled={inQueueToday || !isActive}
             title={
-              inQueueToday
-                ? `Already in today’s queue (${todayQueueEntry.tokenNumber})`
-                : 'Add to today’s queue'
+              !isActive
+                ? 'Restore this patient before adding to queue'
+                : inQueueToday
+                  ? `Already in today’s queue (${todayQueueEntry.tokenNumber})`
+                  : 'Add to today’s queue'
             }
             onClick={onAddToQueue}
           >
             <UserPlus className="h-4 w-4" aria-hidden="true" />
             {inQueueToday ? 'In queue' : 'Add to queue'}
           </button>
-          <button type="button" className="cp-btn" onClick={onEditPatient}>
+          <button
+            type="button"
+            className="cp-btn"
+            disabled={!isActive}
+            onClick={onEditPatient}
+          >
             <Pencil className="h-4 w-4" aria-hidden="true" />
             Edit patient
           </button>
@@ -98,6 +113,31 @@ export function PatientProfilePanel({
             <Printer className="h-4 w-4" aria-hidden="true" />
             Print
           </button>
+          {isActive && onArchivePatient ? (
+            <button
+              type="button"
+              className="cp-btn-danger"
+              disabled={isArchiveBusy || inQueueToday}
+              title={
+                inQueueToday
+                  ? 'Cancel or complete today’s queue visit before archiving'
+                  : 'Archive patient (keeps history)'
+              }
+              onClick={onArchivePatient}
+            >
+              Archive
+            </button>
+          ) : null}
+          {!isActive && onRestorePatient ? (
+            <button
+              type="button"
+              className="cp-btn-primary"
+              disabled={isArchiveBusy}
+              onClick={onRestorePatient}
+            >
+              Restore
+            </button>
+          ) : null}
         </div>
       </div>
 

@@ -9,10 +9,13 @@ import {
   type StockEntryMode,
   type StockEntryPayload,
 } from '../components/inventory/StockEntryModal'
+import { useConfirm } from '../hooks/useConfirm'
 import { getActiveTenantId } from '../services/authService'
 import {
+  activateInventoryItem,
   createInventoryItem,
   createInventoryItemsBatch,
+  deactivateInventoryItem,
   importDrugCatalog,
   listDrugCatalog,
   listInventory,
@@ -33,9 +36,11 @@ type InventoryFilter = 'ALL' | 'LOW' | 'EXPIRED' | 'D30' | 'D60' | 'D90'
 
 export function InventoryPage() {
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const TENANT_ID = getActiveTenantId()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<InventoryFilter>('ALL')
+  const [showArchived, setShowArchived] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [modalMode, setModalMode] = useState<StockEntryMode>('create')
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null)
@@ -50,8 +55,9 @@ export function InventoryPage() {
   )
   const [importError, setImportError] = useState<string | null>(null)
   const inventoryQuery = useQuery({
-    queryKey: ['inventory', TENANT_ID],
-    queryFn: () => listInventory(TENANT_ID),
+    queryKey: ['inventory', TENANT_ID, showArchived],
+    queryFn: () =>
+      listInventory(TENANT_ID, { includeInactive: showArchived }),
   })
 
   const drugCatalogQuery = useQuery({
@@ -211,6 +217,40 @@ export function InventoryPage() {
     },
   })
 
+  const archiveMutation = useMutation({
+    mutationFn: (itemId: string) => deactivateInventoryItem(TENANT_ID, itemId),
+    onSuccess: async (item) => {
+      await queryClient.invalidateQueries({ queryKey: ['inventory', TENANT_ID] })
+      setStatus(
+        `Archived ${item.brandName} (batch ${item.batchNumber}). Hidden from dispense matching.`,
+        'success',
+      )
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't archive the inventory item."),
+        'error',
+      )
+    },
+  })
+
+  const restoreMutation = useMutation({
+    mutationFn: (itemId: string) => activateInventoryItem(TENANT_ID, itemId),
+    onSuccess: async (item) => {
+      await queryClient.invalidateQueries({ queryKey: ['inventory', TENANT_ID] })
+      setStatus(
+        `Restored ${item.brandName} (batch ${item.batchNumber}).`,
+        'success',
+      )
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't restore the inventory item."),
+        'error',
+      )
+    },
+  })
+
   const multiSaveMutation = useMutation({
     mutationFn: async (items: CreateInventoryItemInput[]) =>
       createInventoryItemsBatch(TENANT_ID, { items }),
@@ -266,15 +306,26 @@ export function InventoryPage() {
       <InventoryAlertSummary items={items} />
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <div className="space-y-3.5 xl:col-span-2">
-          <div className="cp-card flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-3.5">
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search generic, brand, batch…"
-              className="cp-input sm:max-w-sm"
-            />
+        <div className="space-y-4 xl:col-span-2">
+          <div className="cp-card cp-card-pad flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search generic, brand, batch…"
+                className="cp-input sm:max-w-sm"
+              />
+              <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
+                <input
+                  type="checkbox"
+                  className="accent-accent"
+                  checked={showArchived}
+                  onChange={(event) => setShowArchived(event.target.checked)}
+                />
+                Show archived
+              </label>
+            </div>
             <div
               className="flex flex-wrap gap-1.5"
               role="tablist"
@@ -307,10 +358,37 @@ export function InventoryPage() {
           <InventoryStockTable
             items={filteredItems}
             isLoading={inventoryQuery.isLoading}
+            isArchiveBusy={
+              archiveMutation.isPending || restoreMutation.isPending
+            }
             onEditItem={(item) => {
               setModalMode('edit')
               setEditingItem(item)
               setModalOpen(true)
+            }}
+            onArchiveItem={(item) => {
+              void (async () => {
+                const ok = await confirm({
+                  title: 'Archive inventory batch?',
+                  description: `Archive ${item.brandName} (batch ${item.batchNumber}). It will be hidden from stock lists and dispense matching. Past prescriptions keep their link.`,
+                  confirmLabel: 'Archive',
+                  tone: 'danger',
+                })
+                if (!ok) return
+                archiveMutation.mutate(item.id)
+              })()
+            }}
+            onRestoreItem={(item) => {
+              void (async () => {
+                const ok = await confirm({
+                  title: 'Restore inventory batch?',
+                  description: `Restore ${item.brandName} (batch ${item.batchNumber}) to active stock.`,
+                  confirmLabel: 'Restore',
+                  tone: 'primary',
+                })
+                if (!ok) return
+                restoreMutation.mutate(item.id)
+              })()
             }}
           />
         </div>

@@ -10,6 +10,7 @@ import {
   isSettledQueueStatus,
   sortQueueEntriesByPriority,
 } from '../../utils/queueOrder'
+import { SkeletonInline, SkeletonList } from '../ui/Skeleton'
 
 export type QueueBoardFilter = 'ALL' | QueueStatus
 
@@ -59,7 +60,7 @@ function statusBadgeClass(status: QueueStatus): string {
     case 'IN_CONSULTATION':
       return 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100'
     case 'READY_FOR_DISPENSING':
-      return 'border-teal-200 bg-teal-50 text-teal-900 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-100'
+      return 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100'
     case 'COMPLETED':
       return 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
     case 'CANCELLED':
@@ -162,7 +163,7 @@ function QueueBoardRow({
 
   return (
     <li
-      className={`px-4 py-3 ${
+      className={`cp-section-chrome ${
         subtle ? 'bg-surface-muted/40 opacity-80 dark:bg-surface-muted/20' : ''
       }`}
     >
@@ -365,11 +366,15 @@ export function LiveQueueBoard({
 
   return (
     <section className="cp-card" aria-label="Live queue board">
-      <div className="border-b border-border px-4 py-3">
+      <div className="border-b border-border cp-section-chrome">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="cp-section-title">Live queue</h2>
           <p className="text-sm text-muted">
-            {isLoading ? 'Refreshing…' : `${entries.length} today`}
+            {isLoading ? (
+              <SkeletonInline label="Refreshing queue" className="h-3 w-20" />
+            ) : (
+              `${entries.length} today`
+            )}
           </p>
         </div>
         <div
@@ -405,9 +410,7 @@ export function LiveQueueBoard({
       </div>
 
       {isLoading && entries.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-muted">
-          Loading queue…
-        </p>
+        <SkeletonList rows={7} label="Loading queue" />
       ) : null}
 
       {!isLoading && filteredEntries.length === 0 ? (

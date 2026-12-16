@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
+import { FloatingList } from './FloatingList'
 
 export type SuggestOption = {
   value: string
@@ -98,6 +99,7 @@ export function SuggestCombobox({
 }: SuggestComboboxProps) {
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
+  const anchorRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -168,7 +170,7 @@ export function SuggestCombobox({
 
   return (
     <div className={`relative ${className}`}>
-      <div className="relative">
+      <div ref={anchorRef} className="relative">
         <input
           id={id}
           ref={inputRef}
@@ -207,54 +209,46 @@ export function SuggestCombobox({
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
-      {open ? (
-        <ul
-          id={listId}
-          role="listbox"
-          className="absolute z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-border bg-surface shadow-lg"
-        >
-          {suggestions.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-muted">{emptyMessage}</li>
-          ) : (
-            suggestions.map((option, index) => (
-              <li
-                key={`${option.value}-${index}`}
-                role="option"
-                aria-selected={index === activeIndex}
+      <FloatingList anchorRef={anchorRef} open={open} id={listId} maxHeight={192}>
+        {suggestions.length === 0 ? (
+          <li className="px-3 py-2 text-sm text-muted">{emptyMessage}</li>
+        ) : (
+          suggestions.map((option, index) => (
+            <li
+              key={`${option.value}-${index}`}
+              role="option"
+              aria-selected={index === activeIndex}
+            >
+              <button
+                type="button"
+                tabIndex={-1}
+                className={`block w-full px-3 py-2 text-left text-sm ${
+                  index === activeIndex
+                    ? 'bg-accent text-white dark:text-slate-950'
+                    : 'text-ink hover:bg-canvas'
+                }`}
+                onMouseDown={(event) => {
+                  event.preventDefault()
+                  pick(option)
+                }}
               >
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  className={`block w-full px-3 py-2 text-left text-sm ${
-                    index === activeIndex
-                      ? 'bg-accent text-white dark:text-slate-950'
-                      : 'text-ink hover:bg-canvas'
-                  }`}
-                  onMouseDown={(event) => {
-                    event.preventDefault()
-                    pick(option)
-                  }}
-                >
-                  <span className="font-medium">
-                    {option.label ?? option.value}
+                <span className="font-medium">
+                  {option.label ?? option.value}
+                </span>
+                {option.meta ? (
+                  <span
+                    className={`mt-0.5 block truncate text-xs ${
+                      index === activeIndex ? 'text-white/70' : 'text-muted'
+                    }`}
+                  >
+                    {option.meta}
                   </span>
-                  {option.meta ? (
-                    <span
-                      className={`mt-0.5 block truncate text-xs ${
-                        index === activeIndex
-                          ? 'text-white/70'
-                          : 'text-muted'
-                      }`}
-                    >
-                      {option.meta}
-                    </span>
-                  ) : null}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      ) : null}
+                ) : null}
+              </button>
+            </li>
+          ))
+        )}
+      </FloatingList>
     </div>
   )
 }

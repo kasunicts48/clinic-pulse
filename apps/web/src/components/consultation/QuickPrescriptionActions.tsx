@@ -1,6 +1,7 @@
 import { ClipboardList, FolderCog, RotateCcw, Save } from 'lucide-react'
 import type { PrescriptionTemplate } from '../../types/clinic'
 import { describeTemplateSummary } from '../../utils/prescriptionTemplates'
+import { SkeletonList } from '../ui/Skeleton'
 
 export interface QuickPrescriptionActionsProps {
   templates: PrescriptionTemplate[]
@@ -32,7 +33,7 @@ export function QuickPrescriptionActions({
 }: QuickPrescriptionActionsProps) {
   return (
     <section
-      className="cp-card px-4 py-3"
+      className="cp-card cp-section-chrome"
       aria-label="Quick prescriptions"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -91,7 +92,9 @@ export function QuickPrescriptionActions({
       </div>
 
       {isLoadingTemplates ? (
-        <p className="mt-2 text-sm text-muted">Loading quick prescriptions…</p>
+        <div className="mt-2 rounded-md border border-border">
+          <SkeletonList rows={3} label="Loading quick prescriptions" />
+        </div>
       ) : (
         <div className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
           {templates.map((template) => (

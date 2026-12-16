@@ -11,12 +11,15 @@ import {
   subscriptionPaymentStatusLabel,
   subscriptionStatusLabel,
 } from '../../utils/displayLabels'
+import { SkeletonCards, SkeletonList } from '../ui/Skeleton'
+
 export interface SubscriptionBillingPanelProps {
   subscription?: ClinicSubscription
   plans: SubscriptionPlan[]
   payments: SubscriptionPayment[]
   invoices: SubscriptionInvoice[]
   isBusy?: boolean
+  isLoading?: boolean
   onSubmitBankTransfer: (input: {
     planCode: string
     amount: number
@@ -46,6 +49,7 @@ export function SubscriptionBillingPanel({
   payments,
   invoices,
   isBusy,
+  isLoading = false,
   onSubmitBankTransfer,
   onCreateCheckout,
 }: SubscriptionBillingPanelProps) {
@@ -61,9 +65,27 @@ export function SubscriptionBillingPanel({
   const selectedPlan =
     paidPlans.find((plan) => plan.code === planCode) ?? paidPlans[0]
 
+  if (isLoading) {
+    return (
+      <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+        <section className="space-y-4">
+          <SkeletonCards count={2} label="Loading plans" />
+          <div className="overflow-hidden rounded-lg border border-border">
+            <SkeletonList rows={4} label="Loading billing form" />
+          </div>
+        </section>
+        <aside className="space-y-4">
+          <div className="overflow-hidden rounded-lg border border-border">
+            <SkeletonList rows={5} label="Loading invoices" />
+          </div>
+        </aside>
+      </div>
+    )
+  }
+
   return (
-    <div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-      <section className="space-y-3.5">
+    <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+      <section className="space-y-4">
         <header>
           <h2 className="text-lg font-bold tracking-tight text-ink">
             Subscription & billing
@@ -76,7 +98,7 @@ export function SubscriptionBillingPanel({
         </header>
 
         {subscription ? (
-          <div className="cp-card p-3.5 text-sm">
+          <div className="cp-card cp-card-pad text-sm">
             <p className="font-semibold text-ink">
               Current: {subscription.plan.name}{' '}
               <span className="text-xs font-medium text-muted">
@@ -104,10 +126,10 @@ export function SubscriptionBillingPanel({
                 key={plan.id}
                 type="button"
                 onClick={() => setPlanCode(plan.code)}
-                className={`cursor-pointer rounded-2xl border p-3.5 text-left transition duration-200 active:scale-[0.99] ${
+                className={`cp-tile cp-tile-pad cursor-pointer text-left transition duration-200 active:scale-[0.99] ${
                   selected
                     ? 'border-accent bg-accent text-white shadow-sm dark:text-slate-950'
-                    : 'border-border bg-surface text-ink hover:border-border-strong hover:bg-surface-muted'
+                    : 'text-ink hover:border-border-strong hover:bg-surface'
                 }`}
               >
                 <p className="text-sm font-semibold">{plan.name}</p>
@@ -126,7 +148,7 @@ export function SubscriptionBillingPanel({
         </div>
 
         <form
-          className="cp-card space-y-3 p-3.5"
+          className="cp-card cp-card-pad space-y-3"
           onSubmit={(event) => {
             event.preventDefault()
             if (!selectedPlan) return
@@ -196,8 +218,8 @@ export function SubscriptionBillingPanel({
         </form>
       </section>
 
-      <aside className="space-y-3.5">
-        <section className="cp-card p-3.5">
+      <aside className="space-y-4">
+        <section className="cp-card cp-card-pad">
           <h3 className="cp-section-title">Recent payments</h3>
           <ul className="mt-3 space-y-2.5">
             {payments.length === 0 ? (
@@ -206,7 +228,7 @@ export function SubscriptionBillingPanel({
               payments.slice(0, 8).map((payment) => (
                 <li
                   key={payment.id}
-                  className="rounded-xl border border-border bg-canvas px-3.5 py-2.5 text-xs text-ink-secondary"
+                  className="cp-tile cp-tile-pad text-xs text-ink-secondary"
                 >
                   <p className="font-medium">
                     {subscriptionPaymentMethodLabel(payment.method)} ·{' '}
@@ -227,7 +249,7 @@ export function SubscriptionBillingPanel({
           </ul>
         </section>
 
-        <section className="cp-card p-3.5">
+        <section className="cp-card cp-card-pad">
           <h3 className="cp-section-title">Invoices & receipts</h3>
           <ul className="mt-3 space-y-2">
             {invoices.length === 0 ? (
@@ -236,7 +258,7 @@ export function SubscriptionBillingPanel({
               invoices.slice(0, 8).map((invoice) => (
                 <li
                   key={invoice.id}
-                  className="rounded border border-border bg-canvas px-3 py-2 text-xs text-ink-secondary"
+                  className="cp-tile cp-tile-pad text-xs text-ink-secondary"
                 >
                   <p className="font-medium">
                     {humanizeCode(invoice.type)} · {invoice.number}

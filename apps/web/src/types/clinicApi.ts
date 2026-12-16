@@ -28,7 +28,7 @@ export type PatientProfile = {
 
 export type RegisterPatientInput = Omit<
   Patient,
-  'id' | 'tenant_id' | 'clinicPatientCode' | 'visitHistory'
+  'id' | 'tenant_id' | 'clinicPatientCode' | 'visitHistory' | 'isActive'
 > & {
   clinicPatientCode?: string
   visitHistory?: Patient['visitHistory']
@@ -89,7 +89,7 @@ export type SaveConsultationInput = {
 
 export type CreateInventoryItemInput = Omit<
   InventoryItem,
-  'id' | 'tenant_id' | 'packQuantity' | 'looseStockQuantity'
+  'id' | 'tenant_id' | 'packQuantity' | 'looseStockQuantity' | 'isActive'
 > & {
   initialPackQuantity?: number
   initialLooseQuantity?: number

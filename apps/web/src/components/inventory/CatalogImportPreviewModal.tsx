@@ -5,6 +5,7 @@ import type {
   InventoryItem,
   MasterDrugCatalogItem,
 } from '../../types/clinic'
+import { SkeletonList } from '../ui/Skeleton'
 
 const CATALOG_BATCH = 'CATALOG'
 
@@ -316,9 +317,7 @@ export function CatalogImportPreviewModal({
 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2 sm:px-5">
               {isLoading ? (
-                <p className="py-8 text-center text-sm text-muted">
-                  Loading catalog preview…
-                </p>
+                <SkeletonList rows={8} label="Loading catalog preview" />
               ) : filteredRows.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted">
                   {rows.length === 0

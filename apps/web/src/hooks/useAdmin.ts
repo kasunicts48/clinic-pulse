@@ -153,6 +153,10 @@ export function useAdminMutations() {
       mutationFn: (id: string) => apiAdminService.deactivateDrugCatalogItem(id),
       onSuccess: invalidateAll,
     }),
+    activateCatalogItem: useMutation({
+      mutationFn: (id: string) => apiAdminService.activateDrugCatalogItem(id),
+      onSuccess: invalidateAll,
+    }),
     importCatalog: useMutation({
       mutationFn: ({
         tenantId,

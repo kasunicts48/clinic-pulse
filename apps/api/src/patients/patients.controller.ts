@@ -37,6 +37,7 @@ export class PatientsController {
       q: query.q,
       page: query.page,
       pageSize: query.pageSize,
+      includeInactive: query.includeInactive,
     });
   }
 
@@ -47,7 +48,11 @@ export class PatientsController {
     @Headers('x-tenant-id') tenantHeader?: string,
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
-    return this.patientsService.search(tenantId, query.q);
+    return this.patientsService.search(
+      tenantId,
+      query.q,
+      Boolean(query.includeInactive),
+    );
   }
 
   @Post()
@@ -76,6 +81,38 @@ export class PatientsController {
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
     return this.patientsService.update(tenantId, patientId, dto, {
+      userId: user.id,
+      role: user.role,
+      ipAddress: req.ip,
+    });
+  }
+
+  @Post(':patientId/deactivate')
+  @Roles(UserRole.CLINIC_DOCTOR, UserRole.CLINIC_ASSISTANT, UserRole.SUPER_ADMIN)
+  deactivate(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Param('patientId') patientId: string,
+    @Req() req: Request,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.patientsService.deactivate(tenantId, patientId, {
+      userId: user.id,
+      role: user.role,
+      ipAddress: req.ip,
+    });
+  }
+
+  @Post(':patientId/activate')
+  @Roles(UserRole.CLINIC_DOCTOR, UserRole.CLINIC_ASSISTANT, UserRole.SUPER_ADMIN)
+  activate(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Param('patientId') patientId: string,
+    @Req() req: Request,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.patientsService.activate(tenantId, patientId, {
       userId: user.id,
       role: user.role,
       ipAddress: req.ip,

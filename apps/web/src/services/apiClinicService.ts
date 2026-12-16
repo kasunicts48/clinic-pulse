@@ -6,6 +6,7 @@ import type {
   ClinicStaffSettings,
   ClinicSubscription,
   CreateClinicAssistantInput,
+  UpdateClinicAssistantInput,
   ClinicSummaryPeriod,
   ClinicSummaryReport,
   ConsultationRecord,
@@ -251,7 +252,12 @@ export async function searchPatients(
 
 export async function listPatients(
   tenantId: string,
-  input: { q?: string; page?: number; pageSize?: number } = {},
+  input: {
+    q?: string
+    page?: number
+    pageSize?: number
+    includeInactive?: boolean
+  } = {},
 ): Promise<PatientDirectoryPage> {
   const params = new URLSearchParams()
   if (input.q?.trim()) {
@@ -262,6 +268,9 @@ export async function listPatients(
   }
   if (input.pageSize) {
     params.set('pageSize', String(input.pageSize))
+  }
+  if (input.includeInactive) {
+    params.set('includeInactive', 'true')
   }
   const query = params.toString()
   return apiRequest<PatientDirectoryPage>(
@@ -323,6 +332,28 @@ export async function updatePatient(
       method: 'PATCH',
       body: JSON.stringify(input),
     },
+  )
+}
+
+export async function deactivatePatient(
+  tenantId: string,
+  patientId: string,
+): Promise<Patient> {
+  return apiRequest<Patient>(
+    tenantId,
+    `/patients/${encodeURIComponent(patientId)}/deactivate`,
+    { method: 'POST' },
+  )
+}
+
+export async function activatePatient(
+  tenantId: string,
+  patientId: string,
+): Promise<Patient> {
+  return apiRequest<Patient>(
+    tenantId,
+    `/patients/${encodeURIComponent(patientId)}/activate`,
+    { method: 'POST' },
   )
 }
 
@@ -503,16 +534,50 @@ export async function getConsultationByQueueEntry(
   )
 }
 
-export async function listInventory(tenantId: string): Promise<InventoryItem[]> {
-  return apiRequest<InventoryItem[]>(tenantId, '/inventory')
+export async function listInventory(
+  tenantId: string,
+  options?: { includeInactive?: boolean },
+): Promise<InventoryItem[]> {
+  const suffix = options?.includeInactive ? '?includeInactive=true' : ''
+  return apiRequest<InventoryItem[]>(tenantId, `/inventory${suffix}`)
 }
 
 export async function searchInventory(
   tenantId: string,
   query: string,
+  options?: { includeInactive?: boolean },
 ): Promise<InventoryItem[]> {
-  const q = encodeURIComponent(query.trim())
-  return apiRequest<InventoryItem[]>(tenantId, `/inventory/search?q=${q}`)
+  const params = new URLSearchParams()
+  params.set('q', query.trim())
+  if (options?.includeInactive) {
+    params.set('includeInactive', 'true')
+  }
+  return apiRequest<InventoryItem[]>(
+    tenantId,
+    `/inventory/search?${params.toString()}`,
+  )
+}
+
+export async function deactivateInventoryItem(
+  tenantId: string,
+  inventoryItemId: string,
+): Promise<InventoryItem> {
+  return apiRequest<InventoryItem>(
+    tenantId,
+    `/inventory/${encodeURIComponent(inventoryItemId)}/deactivate`,
+    { method: 'POST' },
+  )
+}
+
+export async function activateInventoryItem(
+  tenantId: string,
+  inventoryItemId: string,
+): Promise<InventoryItem> {
+  return apiRequest<InventoryItem>(
+    tenantId,
+    `/inventory/${encodeURIComponent(inventoryItemId)}/activate`,
+    { method: 'POST' },
+  )
 }
 
 export async function createInventoryItem(
@@ -723,6 +788,21 @@ export async function updateClinicAssistantRevenue(
     {
       method: 'PATCH',
       body: JSON.stringify({ restrictRevenue }),
+    },
+  )
+}
+
+export async function updateClinicAssistant(
+  tenantId: string,
+  userId: string,
+  input: UpdateClinicAssistantInput,
+): Promise<ClinicStaffMember> {
+  return apiRequest<ClinicStaffMember>(
+    tenantId,
+    `/staff/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
     },
   )
 }

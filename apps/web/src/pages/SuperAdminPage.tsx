@@ -9,6 +9,7 @@ import {
   useAdminTenants,
   usePendingTransfers,
 } from '../hooks/useAdmin'
+import { SkeletonTable } from '../components/ui/Skeleton'
 import { StatusBanner } from '../components/ui/StatusBanner'
 import { useConfirm } from '../hooks/useConfirm'
 import type {
@@ -175,14 +176,17 @@ export function SuperAdminPage() {
             </button>
           </div>
           <div className="mt-3 overflow-x-auto">
+            {tenantsQuery.isLoading ? (
+              <SkeletonTable rows={5} cols={5} label="Loading tenants" />
+            ) : (
             <table className="min-w-full text-left text-sm">
               <thead className="border-b border-border text-muted">
                 <tr>
-                  <th className="px-2 py-2 font-medium">Clinic</th>
-                  <th className="px-2 py-2 font-medium">Status</th>
-                  <th className="px-2 py-2 font-medium">Plan</th>
-                  <th className="px-2 py-2 font-medium">Expiry</th>
-                  <th className="px-2 py-2 font-medium">Actions</th>
+                  <th className="px-3 py-2 font-medium">Clinic</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 font-medium">Plan</th>
+                  <th className="px-3 py-2 font-medium">Expiry</th>
+                  <th className="px-3 py-2 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -190,11 +194,9 @@ export function SuperAdminPage() {
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-2 py-4 text-muted"
+                      className="px-3 py-4 text-muted"
                     >
-                      {tenantsQuery.isLoading
-                        ? 'Loading tenants…'
-                        : 'No tenants found.'}
+                      No tenants found.
                     </td>
                   </tr>
                 ) : (
@@ -206,13 +208,13 @@ export function SuperAdminPage() {
                         key={tenant.tenant_id}
                         className="border-b border-border text-ink"
                       >
-                        <td className="px-2 py-2">
+                        <td className="px-3 py-2">
                           <div className="font-medium">{tenant.clinicName}</div>
                           <div className="font-mono text-xs text-muted">
                             {tenant.tenant_id}
                           </div>
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-3 py-2">
                           {tenant.isActive ? (
                             <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">
                               Active
@@ -223,15 +225,15 @@ export function SuperAdminPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-3 py-2">
                           {tenant.subscription?.planName ?? '—'}
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-3 py-2">
                           {formatDate(
                             tenant.subscription?.currentPeriodEnd,
                           )}
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-3 py-2">
                           <div className="flex flex-wrap items-center gap-1">
                             <button
                               type="button"
@@ -350,6 +352,7 @@ export function SuperAdminPage() {
                 )}
               </tbody>
             </table>
+            )}
           </div>
         </section>
 
@@ -450,7 +453,7 @@ export function SuperAdminPage() {
               return (
                 <article
                   key={plan.id}
-                  className="flex flex-col rounded-xl border border-border bg-canvas p-4"
+                  className="cp-tile cp-tile-pad flex flex-col"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -746,13 +749,13 @@ export function SuperAdminPage() {
             <table className="min-w-full text-left text-sm">
               <thead className="sticky top-0 bg-surface-muted text-muted">
                 <tr>
-                  <th className="px-2 py-2" />
-                  <th className="px-2 py-2 font-medium">Brand</th>
-                  <th className="px-2 py-2 font-medium">Generic</th>
-                  <th className="px-2 py-2 font-medium">Strength</th>
-                  <th className="px-2 py-2 font-medium">Form</th>
-                  <th className="px-2 py-2 font-medium">Status</th>
-                  <th className="px-2 py-2 font-medium">Actions</th>
+                  <th className="px-3 py-2" />
+                  <th className="px-3 py-2 font-medium">Brand</th>
+                  <th className="px-3 py-2 font-medium">Generic</th>
+                  <th className="px-3 py-2 font-medium">Strength</th>
+                  <th className="px-3 py-2 font-medium">Form</th>
+                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -763,7 +766,7 @@ export function SuperAdminPage() {
                       key={item.id}
                       className="border-t border-border text-ink"
                     >
-                      <td className="px-2 py-1.5">
+                      <td className="px-3 py-2">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -777,14 +780,14 @@ export function SuperAdminPage() {
                           }}
                         />
                       </td>
-                      <td className="px-2 py-1.5">{item.brandName}</td>
-                      <td className="px-2 py-1.5">{item.genericName}</td>
-                      <td className="px-2 py-1.5">{item.strength}</td>
-                      <td className="px-2 py-1.5">{item.dosageForm}</td>
-                      <td className="px-2 py-1.5">
+                      <td className="px-3 py-2">{item.brandName}</td>
+                      <td className="px-3 py-2">{item.genericName}</td>
+                      <td className="px-3 py-2">{item.strength}</td>
+                      <td className="px-3 py-2">{item.dosageForm}</td>
+                      <td className="px-3 py-2">
                         {item.isActive ? 'Active' : 'Inactive'}
                       </td>
-                      <td className="px-2 py-1.5">
+                      <td className="px-3 py-2">
                         {item.isActive ? (
                           <button
                             type="button"
@@ -827,10 +830,9 @@ export function SuperAdminPage() {
                                   description: `${item.brandName} is available for clinic imports again.`,
                                 },
                                 () =>
-                                  mutations.updateCatalogItem.mutateAsync({
-                                    id: item.id,
-                                    input: { isActive: true },
-                                  }),
+                                  mutations.activateCatalogItem.mutateAsync(
+                                    item.id,
+                                  ),
                               )
                             }
                           >

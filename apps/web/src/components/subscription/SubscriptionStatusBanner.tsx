@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clock3, Lock, PauseCircle } from 'lucide-react'
 import type { ClinicSubscription, SubscriptionStatus } from '../../types/clinic'
+import { SkeletonBanner } from '../ui/Skeleton'
 
 export interface SubscriptionStatusBannerProps {
   subscription?: ClinicSubscription
@@ -64,8 +65,8 @@ export function SubscriptionStatusBanner({
 }: SubscriptionStatusBannerProps) {
   if (isLoading) {
     return (
-      <div className="border-b border-border bg-surface px-5 py-2.5 text-xs text-muted sm:px-6">
-        Checking subscription status…
+      <div className="border-b border-border bg-surface">
+        <SkeletonBanner label="Checking subscription status" />
       </div>
     )
   }

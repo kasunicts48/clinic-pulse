@@ -213,7 +213,7 @@ export function PediatricDoseHelper({
       className="rounded-lg border border-border bg-surface shadow-sm"
       aria-label="Pediatric dose helper"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border cp-section-chrome">
         <div>
           <h2 className="inline-flex items-center gap-1.5 text-base font-semibold text-ink">
             <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
@@ -228,7 +228,7 @@ export function PediatricDoseHelper({
         </div>
       </div>
 
-      <div className="space-y-3 px-4 py-3">
+      <div className="space-y-3 cp-section-chrome">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div>
             <label
