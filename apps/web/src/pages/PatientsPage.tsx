@@ -12,13 +12,16 @@ import {
   type RegisterPatientPayload,
 } from '../components/queue/RegisterPatientDrawer'
 import { useAuth } from '../hooks/useAuth'
+import { useConfirm } from '../hooks/useConfirm'
 import {
   isAssistantEffectiveRole,
   useRolePreview,
 } from '../hooks/useRolePreview'
 import { getActiveTenantId } from '../services/authService'
 import {
+  activatePatient,
   addToQueue,
+  deactivatePatient,
   getPatientProfile,
   listPatients,
   registerPatient,
@@ -30,11 +33,17 @@ import type { UpdatePatientInput } from '../types/clinicApi'
 import { notifyStatus as setStatus } from '../utils/notify'
 import { patchPatientInCaches } from '../utils/offlineOptimisticCache'
 import { toUserFacingMessage } from '../utils/userFacingError'
+import {
+  SkeletonInline,
+  SkeletonList,
+  SkeletonProfile,
+} from '../components/ui/Skeleton'
 
 const PAGE_SIZE = 20
 
 export function PatientsPage() {
   const queryClient = useQueryClient()
+  const confirm = useConfirm()
   const { session } = useAuth()
   const { sessionRole, effectiveRole } = useRolePreview()
   const TENANT_ID = getActiveTenantId()
@@ -45,6 +54,7 @@ export function PatientsPage() {
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [showArchived, setShowArchived] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isRegisterOpen, setIsRegisterOpen] = useState(false)
   const [queuePatient, setQueuePatient] = useState<Patient | null>(null)
@@ -66,12 +76,19 @@ export function PatientsPage() {
   }, [effectiveRole, session?.user.restrictRevenue, sessionRole])
 
   const directoryQuery = useQuery({
-    queryKey: ['patients-directory', TENANT_ID, debouncedQuery, page],
+    queryKey: [
+      'patients-directory',
+      TENANT_ID,
+      debouncedQuery,
+      page,
+      showArchived,
+    ],
     queryFn: () =>
       listPatients(TENANT_ID, {
         q: debouncedQuery || undefined,
         page,
         pageSize: PAGE_SIZE,
+        includeInactive: showArchived,
       }),
   })
 
@@ -179,6 +196,58 @@ export function PatientsPage() {
     },
   })
 
+  const archiveMutation = useMutation({
+    mutationFn: (patientId: string) =>
+      deactivatePatient(TENANT_ID, patientId),
+    onSuccess: async (patient) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['patients-directory', TENANT_ID],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['patient-profile', TENANT_ID, patient.id],
+        }),
+        queryClient.invalidateQueries({ queryKey: ['queue', TENANT_ID] }),
+      ])
+      setStatus(
+        'Patient archived',
+        'success',
+        `${patient.fullName} is hidden from the directory. History is kept.`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't archive the patient."),
+        'error',
+      )
+    },
+  })
+
+  const restoreMutation = useMutation({
+    mutationFn: (patientId: string) => activatePatient(TENANT_ID, patientId),
+    onSuccess: async (patient) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['patients-directory', TENANT_ID],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['patient-profile', TENANT_ID, patient.id],
+        }),
+      ])
+      setStatus(
+        'Patient restored',
+        'success',
+        `${patient.fullName} is active in the directory again.`,
+      )
+    },
+    onError: (error: unknown) => {
+      setStatus(
+        toUserFacingMessage(error, "Couldn't restore the patient."),
+        'error',
+      )
+    },
+  })
+
   const editPatientMutation = useMutation({
     mutationFn: (input: { patientId: string; patch: UpdatePatientInput }) =>
       mutateOrEnqueue({
@@ -272,7 +341,7 @@ export function PatientsPage() {
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.25fr)]">
         <section className="cp-card min-w-0">
-          <div className="border-b border-border px-4 py-3">
+          <div className="border-b border-border cp-section-chrome">
             <label className="relative block">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
@@ -286,15 +355,31 @@ export function PatientsPage() {
                 aria-label="Search patients"
               />
             </label>
-            <p className="mt-2 text-xs text-muted">
-              {directoryQuery.isLoading
-                ? 'Loading…'
-                : `${total} patient${total === 1 ? '' : 's'}`}
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted">
+                {directoryQuery.isLoading ? (
+                  <SkeletonInline label="Loading patients" className="h-3 w-20" />
+                ) : (
+                  `${total} patient${total === 1 ? '' : 's'}`
+                )}
+              </p>
+              <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
+                <input
+                  type="checkbox"
+                  className="accent-accent"
+                  checked={showArchived}
+                  onChange={(event) => {
+                    setShowArchived(event.target.checked)
+                    setPage(1)
+                  }}
+                />
+                Show archived
+              </label>
+            </div>
           </div>
 
           {directoryQuery.isLoading ? (
-            <p className="px-4 py-6 text-sm text-muted">Loading directory…</p>
+            <SkeletonList rows={8} label="Loading directory" />
           ) : null}
           {directoryQuery.error ? (
             <p className="px-4 py-6 text-sm text-danger">
@@ -320,13 +405,18 @@ export function PatientsPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedId(patient.id)}
-                    className={`w-full px-4 py-3 text-left transition ${
+                    className={`w-full cp-section-chrome text-left transition ${
                       active ? 'bg-accent/10' : 'hover:bg-surface-muted/70'
                     }`}
                     aria-pressed={active}
                   >
                     <span className="block truncate text-sm font-semibold text-ink">
                       {patient.fullName}
+                      {patient.isActive === false ? (
+                        <span className="ml-2 text-xs font-medium text-muted">
+                          Archived
+                        </span>
+                      ) : null}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-muted">
                       {patient.clinicPatientCode} · {patient.phone}
@@ -349,7 +439,7 @@ export function PatientsPage() {
           </ul>
 
           {totalPages > 1 ? (
-            <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
+            <div className="flex items-center justify-between gap-2 border-t border-border cp-section-chrome">
               <button
                 type="button"
                 className="cp-btn"
@@ -386,7 +476,7 @@ export function PatientsPage() {
               </p>
             </div>
           ) : profileQuery.isLoading ? (
-            <p className="text-sm text-muted">Loading profile…</p>
+            <SkeletonProfile label="Loading profile" />
           ) : profileQuery.error ? (
             <p className="text-sm text-danger">
               {toUserFacingMessage(
@@ -400,6 +490,9 @@ export function PatientsPage() {
               todayQueueEntry={profileQuery.data.todayQueueEntry}
               recentBills={profileQuery.data.recentBills}
               hideRevenue={hideRevenue}
+              isArchiveBusy={
+                archiveMutation.isPending || restoreMutation.isPending
+              }
               onAddToQueue={() => setQueuePatient(profileQuery.data.patient)}
               onEditPatient={() => {
                 setEditPatient(profileQuery.data.patient)
@@ -407,9 +500,35 @@ export function PatientsPage() {
               onPrint={() => {
                 window.print()
               }}
+              onArchivePatient={() => {
+                const patient = profileQuery.data.patient
+                void (async () => {
+                  const ok = await confirm({
+                    title: 'Archive patient?',
+                    description: `Archive ${patient.fullName}. They will be hidden from the directory and search. Visit history and bills are kept.`,
+                    confirmLabel: 'Archive',
+                    tone: 'danger',
+                  })
+                  if (!ok) return
+                  archiveMutation.mutate(patient.id)
+                })()
+              }}
+              onRestorePatient={() => {
+                const patient = profileQuery.data.patient
+                void (async () => {
+                  const ok = await confirm({
+                    title: 'Restore patient?',
+                    description: `Restore ${patient.fullName} to the active directory.`,
+                    confirmLabel: 'Restore',
+                    tone: 'primary',
+                  })
+                  if (!ok) return
+                  restoreMutation.mutate(patient.id)
+                })()
+              }}
             />
           ) : selectedPatient ? (
-            <p className="text-sm text-muted">Loading profile…</p>
+            <SkeletonProfile label="Loading profile" />
           ) : null}
         </section>
       </div>

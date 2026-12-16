@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { PrescriptionItem } from '../../types/clinic'
 import type { PastPrescriptionSnapshot } from '../../types/clinicApi'
+import { SkeletonList } from '../ui/Skeleton'
 export interface RepeatPrescriptionChooserProps {
   open: boolean
   prescriptions: PastPrescriptionSnapshot[]
@@ -147,7 +148,7 @@ export function RepeatPrescriptionChooser({
               Past prescriptions
             </p>
             {isLoading ? (
-              <p className="px-4 py-6 text-sm text-muted">Loading history…</p>
+              <SkeletonList rows={4} label="Loading history" />
             ) : null}
             {!isLoading && uniquePrescriptions.length === 0 ? (
               <p className="px-4 py-6 text-sm text-muted">

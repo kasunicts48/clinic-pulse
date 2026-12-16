@@ -16,6 +16,7 @@ import {
   dispenseSourceLabel,
   userRoleLabel,
 } from '../../utils/displayLabels'
+import { SkeletonList } from '../ui/Skeleton'
 
 export type SubstituteRequest = {
   consultationId: string
@@ -276,9 +277,9 @@ export function DispensingPanel({
 
   if (isLoading) {
     return (
-      <p className="rounded-lg border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
-        Loading dispensing queue…
-      </p>
+      <div className="rounded-lg border border-border bg-surface">
+        <SkeletonList rows={5} label="Loading dispensing queue" />
+      </div>
     )
   }
 
@@ -302,7 +303,7 @@ export function DispensingPanel({
   return (
     <div className="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="cp-card overflow-hidden">
-        <div className="border-b border-border px-4 py-3.5">
+        <div className="border-b border-border cp-section-chrome">
           <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">
             Ready to dispense
           </h2>
@@ -322,7 +323,7 @@ export function DispensingPanel({
                     setSubstituteInventoryId('')
                     setSubstituteReasonOption('')
                   }}
-                  className={`w-full cursor-pointer px-4 py-3 text-left text-sm transition duration-200 active:scale-[0.99] ${
+                  className={`w-full cursor-pointer cp-section-chrome text-left text-sm transition duration-200 active:scale-[0.99] ${
                     selected
                       ? 'bg-accent text-white dark:text-slate-950'
                       : 'text-ink hover:bg-surface-muted'
@@ -345,8 +346,8 @@ export function DispensingPanel({
       </aside>
 
       {activeJob ? (
-        <section className="space-y-3.5">
-          <header className="cp-card px-4 py-3">
+        <section className="space-y-4">
+          <header className="cp-card cp-section-chrome">
             <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div>
                 <h2 className="text-base font-bold tracking-tight text-ink">
@@ -394,12 +395,12 @@ export function DispensingPanel({
             </div>
           </header>
 
-          <div className="cp-card border-teal-200/80 bg-teal-50/50 px-4 py-3 dark:border-teal-900 dark:bg-teal-950/20">
-            <h3 className="text-xs font-semibold tracking-wider text-teal-900 uppercase dark:text-teal-200">
+          <div className="cp-card cp-section-chrome border-accent/30 bg-accent-soft">
+            <h3 className="text-xs font-semibold tracking-wider text-ink uppercase">
               In-house dispensary items
             </h3>
             {inHouseItems.length === 0 ? (
-              <p className="mt-2 text-sm text-teal-900/80">
+              <p className="mt-2 text-sm text-ink-secondary">
                 No in-house items.
               </p>
             ) : (
@@ -413,7 +414,7 @@ export function DispensingPanel({
                   return (
                     <li
                       key={item.id}
-                      className="rounded-md border border-teal-200 bg-surface px-3 py-2"
+                      className="rounded-md border border-border bg-surface px-3 py-2"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <RxLine item={item} />
@@ -423,7 +424,7 @@ export function DispensingPanel({
                               className={
                                 unavailable
                                   ? 'font-semibold text-red-700'
-                                  : 'text-teal-800'
+                                  : 'text-ink-secondary'
                               }
                             >
                               Stock: {stock.looseStockQuantity} {stock.looseUnit}
@@ -671,7 +672,7 @@ export function DispensingPanel({
             )}
           </div>
 
-          <div className="cp-card bg-canvas/80 px-4 py-3">
+          <div className="cp-card cp-section-chrome bg-canvas/80">
             <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">
               Outside pharmacy (do not deduct clinic stock)
             </h3>
@@ -697,7 +698,7 @@ export function DispensingPanel({
           </div>
 
           <div className="cp-card">
-            <div className="border-b border-border px-5 py-3.5">
+            <div className="border-b border-border cp-section-chrome">
               <h3 className="cp-section-title">Substitution log</h3>
               <p className="text-sm text-muted">
                 Chronological record visible to the doctor

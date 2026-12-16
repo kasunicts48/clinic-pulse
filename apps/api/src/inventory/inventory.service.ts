@@ -27,18 +27,22 @@ export class InventoryService {
     private readonly audit: AuditService,
   ) {}
 
-  async list(tenantId: string) {
+  async list(tenantId: string, includeInactive = false) {
     const items = await this.prisma.inventoryItem.findMany({
-      where: { tenantId },
+      where: {
+        tenantId,
+        ...(includeInactive ? {} : { isActive: true }),
+      },
       orderBy: [{ brandName: 'asc' }, { expiryDate: 'asc' }],
     });
     return items.map(mapInventoryItem);
   }
 
-  async search(tenantId: string, query?: string) {
+  async search(tenantId: string, query?: string, includeInactive = false) {
     const normalized = query?.trim() ?? '';
     const where: Prisma.InventoryItemWhereInput = {
       tenantId,
+      ...(includeInactive ? {} : { isActive: true }),
       ...(normalized
         ? {
             OR: [
@@ -68,13 +72,18 @@ export class InventoryService {
       SELECT id
       FROM inventory_items
       WHERE tenant_id = ${tenantId}
+        AND is_active = true
         AND loose_stock_quantity <= reorder_level_loose
     `;
     if (items.length === 0) {
       return [];
     }
     const full = await this.prisma.inventoryItem.findMany({
-      where: { tenantId, id: { in: items.map((row) => row.id) } },
+      where: {
+        tenantId,
+        isActive: true,
+        id: { in: items.map((row) => row.id) },
+      },
       orderBy: { looseStockQuantity: 'asc' },
     });
     return full.map(mapInventoryItem);
@@ -89,6 +98,7 @@ export class InventoryService {
     const items = await this.prisma.inventoryItem.findMany({
       where: {
         tenantId,
+        isActive: true,
         expiryDate: { lte: cutoff },
       },
       orderBy: { expiryDate: 'asc' },
@@ -444,7 +454,7 @@ export class InventoryService {
     const brand = medicineName.trim().toLowerCase();
     const generic = (genericName ?? '').trim().toLowerCase();
     const items = await this.prisma.inventoryItem.findMany({
-      where: { tenantId },
+      where: { tenantId, isActive: true },
       orderBy: [{ expiryDate: 'asc' }, { looseStockQuantity: 'desc' }],
     });
     return (
@@ -459,6 +469,66 @@ export class InventoryService {
         );
       }) ?? null
     );
+  }
+
+  async deactivate(
+    tenantId: string,
+    inventoryItemId: string,
+    actor?: AuditActor,
+  ) {
+    const existing = await this.findOrThrow(tenantId, inventoryItemId);
+    if (!existing.isActive) {
+      return mapInventoryItem(existing);
+    }
+    const item = await this.prisma.inventoryItem.update({
+      where: { id: inventoryItemId },
+      data: { isActive: false },
+    });
+    await this.audit.record({
+      tenantId,
+      actorUserId: actor?.userId,
+      actorRole: actor?.role,
+      action: AuditAction.DEACTIVATE_INVENTORY,
+      entityType: 'InventoryItem',
+      entityId: item.id,
+      metadata: {
+        operation: 'deactivate',
+        brandName: item.brandName,
+        batchNumber: item.batchNumber,
+      },
+      ipAddress: actor?.ipAddress,
+    });
+    return mapInventoryItem(item);
+  }
+
+  async activate(
+    tenantId: string,
+    inventoryItemId: string,
+    actor?: AuditActor,
+  ) {
+    const existing = await this.findOrThrow(tenantId, inventoryItemId);
+    if (existing.isActive) {
+      return mapInventoryItem(existing);
+    }
+    const item = await this.prisma.inventoryItem.update({
+      where: { id: inventoryItemId },
+      data: { isActive: true },
+    });
+    await this.audit.record({
+      tenantId,
+      actorUserId: actor?.userId,
+      actorRole: actor?.role,
+      action: AuditAction.ACTIVATE_INVENTORY,
+      entityType: 'InventoryItem',
+      entityId: item.id,
+      metadata: {
+        operation: 'activate',
+        brandName: item.brandName,
+        batchNumber: item.batchNumber,
+      },
+      ipAddress: actor?.ipAddress,
+    });
+    return mapInventoryItem(item);
   }
 
   private async findOrThrow(tenantId: string, inventoryItemId: string) {

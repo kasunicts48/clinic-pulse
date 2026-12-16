@@ -211,7 +211,7 @@ export function DispensingPage({
 
   return (
     <div className="cp-page">
-      <div className="cp-card flex flex-wrap items-center justify-end gap-2 p-3">
+      <div className="cp-card cp-card-pad flex flex-wrap items-center justify-end gap-2">
         <div
           className="inline-flex rounded-xl border border-border bg-surface-muted/60 p-0.5"
           role="group"

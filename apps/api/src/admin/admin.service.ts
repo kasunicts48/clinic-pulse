@@ -534,6 +534,15 @@ export class AdminService implements OnModuleInit {
     return mapDrugCatalogItem(item);
   }
 
+  async activateDrugCatalogItem(id: string) {
+    await this.requireCatalogItem(id);
+    const item = await this.prisma.masterDrugCatalogItem.update({
+      where: { id },
+      data: { isActive: true },
+    });
+    return mapDrugCatalogItem(item);
+  }
+
   /**
    * Imports catalog rows into a tenant inventory as zero-stock baseline SKUs.
    * Skips duplicates on (tenantId, brandName, batchNumber). Never copies clinical data.

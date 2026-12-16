@@ -151,6 +151,53 @@ export class StaffService {
     return mapStaffMember(updated);
   }
 
+  async updateAssistant(
+    tenantId: string,
+    userId: string,
+    dto: { fullName?: string; email?: string },
+  ) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, tenantId },
+    });
+    if (!user) {
+      throw new NotFoundException(`Staff member '${userId}' was not found`);
+    }
+    if (user.role !== UserRole.CLINIC_ASSISTANT) {
+      throw new BadRequestException('Only assistant profiles can be updated');
+    }
+
+    const nextFullName =
+      dto.fullName !== undefined ? dto.fullName.trim() : undefined;
+    const nextEmail =
+      dto.email !== undefined ? dto.email.trim().toLowerCase() : undefined;
+
+    if (nextFullName === undefined && nextEmail === undefined) {
+      throw new BadRequestException('Provide fullName and/or email to update');
+    }
+
+    if (nextEmail && nextEmail !== user.email.toLowerCase()) {
+      const conflict = await this.prisma.user.findFirst({
+        where: { email: nextEmail, NOT: { id: userId } },
+        select: { id: true },
+      });
+      if (conflict) {
+        throw new ConflictException(
+          `An account with email '${nextEmail}' already exists`,
+        );
+      }
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        ...(nextFullName !== undefined ? { fullName: nextFullName } : {}),
+        ...(nextEmail !== undefined ? { email: nextEmail } : {}),
+      },
+    });
+
+    return mapStaffMember(updated);
+  }
+
   async updateAssistantRevenue(
     tenantId: string,
     userId: string,

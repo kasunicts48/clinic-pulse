@@ -6,12 +6,18 @@ import {
   createClinicAssistant,
   deactivateClinicAssistant,
   listClinicStaff,
+  updateClinicAssistant,
   updateClinicAssistantRevenue,
 } from '../../services/clinicService'
-import type { CreateClinicAssistantInput } from '../../types/clinic'
+import type {
+  ClinicStaffMember,
+  CreateClinicAssistantInput,
+  UpdateClinicAssistantInput,
+} from '../../types/clinic'
 import { userRoleLabel } from '../../utils/displayLabels'
 import { notify } from '../../utils/notify'
 import { toUserFacingMessage } from '../../utils/userFacingError'
+import { SkeletonInline, SkeletonTable } from '../ui/Skeleton'
 import { PasswordInput } from '../ui/PasswordInput'
 
 export interface ClinicStaffPanelProps {
@@ -31,6 +37,11 @@ export function ClinicStaffPanel({
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [editingMember, setEditingMember] = useState<ClinicStaffMember | null>(
+    null,
+  )
+  const [editFullName, setEditFullName] = useState('')
+  const [editEmail, setEditEmail] = useState('')
 
   const staffQuery = useQuery({
     queryKey: staffQueryKey,
@@ -124,6 +135,28 @@ export function ClinicStaffPanel({
     },
   })
 
+  const updateMutation = useMutation({
+    mutationFn: ({
+      userId,
+      input,
+    }: {
+      userId: string
+      input: UpdateClinicAssistantInput
+    }) => updateClinicAssistant(tenantId, userId, input),
+    onSuccess: async (member) => {
+      setEditingMember(null)
+      await queryClient.invalidateQueries({ queryKey: staffQueryKey })
+      notify.success('Assistant updated', {
+        description: `Saved profile for ${member.fullName} (${member.email}).`,
+      })
+    },
+    onError: (error: unknown) => {
+      notify.error(
+        toUserFacingMessage(error, "Couldn't update the assistant profile."),
+      )
+    },
+  })
+
   const overview = staffQuery.data
   const activeAssistants = overview?.activeAssistants ?? 0
   const maxSeats = overview?.maxAssistantAccounts ?? 0
@@ -132,7 +165,8 @@ export function ClinicStaffPanel({
     createMutation.isPending ||
     deactivateMutation.isPending ||
     activateMutation.isPending ||
-    revenueMutation.isPending
+    revenueMutation.isPending ||
+    updateMutation.isPending
 
   const handleCreate = (event: FormEvent) => {
     event.preventDefault()
@@ -156,15 +190,19 @@ export function ClinicStaffPanel({
             limits come from the subscription plan.
           </p>
         </div>
-        <p className="rounded-xl border border-border bg-canvas px-3 py-2 text-sm font-semibold tabular-nums text-ink">
-          {staffQuery.isLoading
-            ? '…'
-            : `${activeAssistants} / ${maxSeats} assistants`}
+        <p className="cp-tile cp-tile-pad text-sm font-semibold tabular-nums text-ink">
+          {staffQuery.isLoading ? (
+            <SkeletonInline label="Loading seat count" className="h-3 w-24" />
+          ) : (
+            `${activeAssistants} / ${maxSeats} assistants`
+          )}
         </p>
       </div>
 
       {staffQuery.isLoading ? (
-        <p className="text-sm text-muted">Loading staff…</p>
+        <div className="overflow-hidden rounded-lg border border-border">
+          <SkeletonTable rows={4} cols={4} label="Loading staff" />
+        </div>
       ) : null}
       {staffQuery.error ? (
         <p className="text-sm text-danger">
@@ -248,6 +286,21 @@ export function ClinicStaffPanel({
                         )}
                       </td>
                       <td className="px-3 py-2.5">
+                        <div className="flex flex-wrap gap-1">
+                        {canManage && isAssistant ? (
+                          <button
+                            type="button"
+                            className="cp-btn !min-h-8 text-xs"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setEditingMember(member)
+                              setEditFullName(member.fullName)
+                              setEditEmail(member.email)
+                            }}
+                          >
+                            Edit
+                          </button>
+                        ) : null}
                         {canDeactivate ? (
                           <button
                             type="button"
@@ -295,9 +348,10 @@ export function ClinicStaffPanel({
                             Activate
                           </button>
                         ) : null}
-                        {!canDeactivate && !canActivate ? (
+                        {!canManage || !isAssistant ? (
                           <span className="text-xs text-muted">—</span>
                         ) : null}
+                        </div>
                       </td>
                     </tr>
                   )
@@ -306,6 +360,79 @@ export function ClinicStaffPanel({
             </table>
           </div>
         </div>
+      ) : null}
+
+      {canManage && editingMember ? (
+        <form
+          className="space-y-3 rounded-xl border border-border bg-canvas p-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const input: UpdateClinicAssistantInput = {}
+            const nextName = editFullName.trim()
+            const nextEmail = editEmail.trim().toLowerCase()
+            if (nextName && nextName !== editingMember.fullName) {
+              input.fullName = nextName
+            }
+            if (nextEmail && nextEmail !== editingMember.email.toLowerCase()) {
+              input.email = nextEmail
+            }
+            if (!input.fullName && !input.email) {
+              notify.error('Change the name or email before saving.')
+              return
+            }
+            updateMutation.mutate({ userId: editingMember.id, input })
+          }}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">
+                Edit assistant
+              </h3>
+              <p className="mt-0.5 text-xs text-muted">
+                Update display name or sign-in email for {editingMember.fullName}.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="cp-btn !min-h-8 text-xs"
+              disabled={isBusy}
+              onClick={() => setEditingMember(null)}
+            >
+              Cancel
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs text-muted">Full name</span>
+              <input
+                className="cp-input w-full"
+                value={editFullName}
+                disabled={isBusy}
+                onChange={(event) => setEditFullName(event.target.value)}
+                required
+                minLength={2}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs text-muted">Email</span>
+              <input
+                type="email"
+                className="cp-input w-full"
+                value={editEmail}
+                disabled={isBusy}
+                onChange={(event) => setEditEmail(event.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            className="cp-btn-primary"
+            disabled={isBusy}
+          >
+            {updateMutation.isPending ? 'Saving…' : 'Save changes'}
+          </button>
+        </form>
       ) : null}
 
       {canManage ? (

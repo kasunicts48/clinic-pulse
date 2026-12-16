@@ -18,6 +18,7 @@ export function mapInventoryItem(item: InventoryItem) {
     reorderLevelLoose: item.reorderLevelLoose,
     unitCostPerLoose: Number(item.unitCostPerLoose),
     sellingPricePerLoose: Number(item.sellingPricePerLoose),
+    isActive: item.isActive,
   };
 }
 

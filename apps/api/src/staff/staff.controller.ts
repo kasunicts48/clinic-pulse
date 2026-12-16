@@ -15,6 +15,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
 import { requireTenantId } from '../common/utils/tenant-context';
 import { CreateAssistantDto } from './dto/create-assistant.dto';
+import { UpdateAssistantDto } from './dto/update-assistant.dto';
 import { UpdateAssistantRevenueDto } from './dto/update-assistant-revenue.dto';
 import { StaffService } from './staff.service';
 
@@ -90,5 +91,16 @@ export class StaffController {
       userId,
       dto.restrictRevenue,
     );
+  }
+
+  @Patch(':userId')
+  updateAssistant(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('userId') userId: string,
+    @Body() dto: UpdateAssistantDto,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.staffService.updateAssistant(tenantId, userId, dto);
   }
 }

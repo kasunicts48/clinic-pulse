@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -14,6 +15,12 @@ import { RegisterPatientDto } from './dto/register-patient.dto';
 import { UpdatePatientDto } from './dto/update-patient.dto';
 import { mapPatient, mapVisitRecord } from './patients.mapper';
 
+const ACTIVE_QUEUE_STATUSES: QueueStatus[] = [
+  QueueStatus.WAITING,
+  QueueStatus.IN_CONSULTATION,
+  QueueStatus.READY_FOR_DISPENSING,
+];
+
 @Injectable()
 export class PatientsService {
   constructor(
@@ -21,10 +28,15 @@ export class PatientsService {
     private readonly audit: AuditService,
   ) {}
 
-  private searchWhere(tenantId: string, query?: string): Prisma.PatientWhereInput {
+  private searchWhere(
+    tenantId: string,
+    query?: string,
+    includeInactive = false,
+  ): Prisma.PatientWhereInput {
     const normalized = query?.trim() ?? '';
     return {
       tenantId,
+      ...(includeInactive ? {} : { isActive: true }),
       ...(normalized
         ? {
             OR: [
@@ -43,9 +55,13 @@ export class PatientsService {
     };
   }
 
-  async search(tenantId: string, query?: string) {
+  async search(
+    tenantId: string,
+    query?: string,
+    includeInactive = false,
+  ) {
     const patients = await this.prisma.patient.findMany({
-      where: this.searchWhere(tenantId, query),
+      where: this.searchWhere(tenantId, query, includeInactive),
       include: {
         visitRecords: {
           orderBy: { visitDate: 'desc' },
@@ -60,11 +76,20 @@ export class PatientsService {
 
   async list(
     tenantId: string,
-    input: { q?: string; page?: number; pageSize?: number },
+    input: {
+      q?: string;
+      page?: number;
+      pageSize?: number;
+      includeInactive?: boolean;
+    },
   ) {
     const page = Math.max(1, input.page ?? 1);
     const pageSize = Math.min(50, Math.max(1, input.pageSize ?? 20));
-    const where = this.searchWhere(tenantId, input.q);
+    const where = this.searchWhere(
+      tenantId,
+      input.q,
+      Boolean(input.includeInactive),
+    );
 
     const [total, patients] = await this.prisma.$transaction([
       this.prisma.patient.count({ where }),
@@ -311,6 +336,94 @@ export class PatientsService {
     });
 
     return mapPatient(patient);
+  }
+
+  async deactivate(tenantId: string, patientId: string, actor?: AuditActor) {
+    const patient = await this.prisma.patient.findFirst({
+      where: { id: patientId, tenantId },
+      select: { id: true, isActive: true },
+    });
+    if (!patient) {
+      throw new NotFoundException(`Patient '${patientId}' was not found`);
+    }
+    if (!patient.isActive) {
+      return this.getById(tenantId, patientId);
+    }
+
+    const today = this.todayDateOnly();
+    const activeQueue = await this.prisma.queueEntry.findFirst({
+      where: {
+        tenantId,
+        patientId,
+        queueDate: today,
+        status: { in: ACTIVE_QUEUE_STATUSES },
+      },
+      select: { id: true, tokenNumber: true, status: true },
+    });
+    if (activeQueue) {
+      throw new BadRequestException(
+        `Cannot archive patient while they are on today's queue (token ${activeQueue.tokenNumber}, ${activeQueue.status}). Cancel or complete that visit first.`,
+      );
+    }
+
+    const updated = await this.prisma.patient.update({
+      where: { id: patientId },
+      data: { isActive: false },
+      include: {
+        visitRecords: {
+          orderBy: { visitDate: 'desc' },
+        },
+      },
+    });
+
+    await this.audit.record({
+      tenantId,
+      actorUserId: actor?.userId,
+      actorRole: actor?.role,
+      action: AuditAction.DEACTIVATE_PATIENT,
+      entityType: 'Patient',
+      entityId: updated.id,
+      metadata: { operation: 'deactivate' },
+      ipAddress: actor?.ipAddress,
+    });
+
+    return mapPatient(updated);
+  }
+
+  async activate(tenantId: string, patientId: string, actor?: AuditActor) {
+    const patient = await this.prisma.patient.findFirst({
+      where: { id: patientId, tenantId },
+      select: { id: true, isActive: true },
+    });
+    if (!patient) {
+      throw new NotFoundException(`Patient '${patientId}' was not found`);
+    }
+    if (patient.isActive) {
+      return this.getById(tenantId, patientId);
+    }
+
+    const updated = await this.prisma.patient.update({
+      where: { id: patientId },
+      data: { isActive: true },
+      include: {
+        visitRecords: {
+          orderBy: { visitDate: 'desc' },
+        },
+      },
+    });
+
+    await this.audit.record({
+      tenantId,
+      actorUserId: actor?.userId,
+      actorRole: actor?.role,
+      action: AuditAction.ACTIVATE_PATIENT,
+      entityType: 'Patient',
+      entityId: updated.id,
+      metadata: { operation: 'activate' },
+      ipAddress: actor?.ipAddress,
+    });
+
+    return mapPatient(updated);
   }
 
   async getById(tenantId: string, patientId: string, actor?: AuditActor) {

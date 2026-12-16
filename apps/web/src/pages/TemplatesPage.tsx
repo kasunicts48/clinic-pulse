@@ -26,6 +26,7 @@ import {
 } from '../utils/prescriptionTemplates'
 import { notifyStatus as setStatus } from '../utils/notify'
 import { toUserFacingMessage } from '../utils/userFacingError'
+import { SkeletonInline, SkeletonList } from '../components/ui/Skeleton'
 
 type EditorMode = 'idle' | 'create' | 'edit'
 
@@ -275,16 +276,18 @@ export function TemplatesPage() {
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
         <section className="cp-card min-w-0">
-          <div className="border-b border-border px-4 py-3">
+          <div className="border-b border-border cp-section-chrome">
             <h2 className="cp-section-title">Saved templates</h2>
             <p className="cp-section-sub">
-              {templatesQuery.isLoading
-                ? 'Loading…'
-                : `${templates.length} for this clinic`}
+              {templatesQuery.isLoading ? (
+                <SkeletonInline label="Loading templates" className="h-3 w-24" />
+              ) : (
+                `${templates.length} for this clinic`
+              )}
             </p>
           </div>
           {templatesQuery.isLoading ? (
-            <p className="px-4 py-6 text-sm text-muted">Loading templates…</p>
+            <SkeletonList rows={5} label="Loading templates" />
           ) : templates.length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted">
               No templates yet. Create one here, or save a chart Rx from
@@ -299,7 +302,7 @@ export function TemplatesPage() {
                     <button
                       type="button"
                       onClick={() => startEdit(template)}
-                      className={`flex w-full items-start justify-between gap-2 px-4 py-3 text-left transition ${
+                      className={`flex w-full items-start justify-between gap-2 cp-section-chrome text-left transition ${
                         active
                           ? 'bg-accent/10'
                           : 'hover:bg-surface-muted/70'

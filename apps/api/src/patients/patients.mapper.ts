@@ -67,6 +67,7 @@ export function mapPatient(patient: PatientWithVisits) {
     address: patient.address,
     allergies: patient.allergies,
     chronicConditions: patient.chronicConditions,
+    isActive: patient.isActive,
     visitHistory: visits.map(mapVisitRecord),
   };
 }

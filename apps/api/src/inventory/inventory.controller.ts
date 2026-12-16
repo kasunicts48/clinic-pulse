@@ -35,20 +35,29 @@ export class InventoryController {
   @Get()
   list(
     @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Query('includeInactive') includeInactive: string | undefined,
     @Headers('x-tenant-id') tenantHeader?: string,
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
-    return this.inventoryService.list(tenantId);
+    return this.inventoryService.list(
+      tenantId,
+      includeInactive === 'true' || includeInactive === '1',
+    );
   }
 
   @Get('search')
   search(
     @CurrentUser() user: AuthUser.AuthenticatedUser,
     @Query('q') q: string | undefined,
+    @Query('includeInactive') includeInactive: string | undefined,
     @Headers('x-tenant-id') tenantHeader?: string,
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
-    return this.inventoryService.search(tenantId, q);
+    return this.inventoryService.search(
+      tenantId,
+      q,
+      includeInactive === 'true' || includeInactive === '1',
+    );
   }
 
   @Get('low-stock')
@@ -187,6 +196,38 @@ export class InventoryController {
   ) {
     const tenantId = requireTenantId(user, tenantHeader);
     return this.inventoryService.receiveStock(tenantId, inventoryItemId, dto, {
+      userId: user.id,
+      role: user.role,
+      ipAddress: req.ip,
+    });
+  }
+
+  @Post(':inventoryItemId/deactivate')
+  @Roles(UserRole.CLINIC_DOCTOR, UserRole.SUPER_ADMIN)
+  deactivate(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Param('inventoryItemId') inventoryItemId: string,
+    @Req() req: Request,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.inventoryService.deactivate(tenantId, inventoryItemId, {
+      userId: user.id,
+      role: user.role,
+      ipAddress: req.ip,
+    });
+  }
+
+  @Post(':inventoryItemId/activate')
+  @Roles(UserRole.CLINIC_DOCTOR, UserRole.SUPER_ADMIN)
+  activate(
+    @CurrentUser() user: AuthUser.AuthenticatedUser,
+    @Param('inventoryItemId') inventoryItemId: string,
+    @Req() req: Request,
+    @Headers('x-tenant-id') tenantHeader?: string,
+  ) {
+    const tenantId = requireTenantId(user, tenantHeader);
+    return this.inventoryService.activate(tenantId, inventoryItemId, {
       userId: user.id,
       role: user.role,
       ipAddress: req.ip,

@@ -41,7 +41,7 @@ export function SubscriptionPage() {
   return (
     <main className="cp-page">
       {hasPlan || subscriptionQuery.isLoading ? (
-        <div className="-mx-4 mb-4 overflow-hidden rounded-xl border border-border sm:-mx-6">
+        <div className="overflow-hidden rounded-lg border border-border">
           <SubscriptionStatusBanner
             subscription={hasPlan ? subscription : undefined}
             isLoading={subscriptionQuery.isLoading}
@@ -54,6 +54,12 @@ export function SubscriptionPage() {
         payments={paymentsQuery.data ?? []}
         invoices={invoicesQuery.data ?? []}
         isBusy={isBusy}
+        isLoading={
+          subscriptionQuery.isLoading ||
+          plansQuery.isLoading ||
+          paymentsQuery.isLoading ||
+          invoicesQuery.isLoading
+        }
         onSubmitBankTransfer={(input) => {
           bankTransferMutation.mutate(input, {
             onSuccess: (result) => {

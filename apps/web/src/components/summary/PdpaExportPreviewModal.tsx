@@ -6,6 +6,7 @@ import {
 import { htmlDocumentToPdfBlob } from '../../utils/htmlDocumentToPdf'
 import { notify } from '../../utils/notify'
 import { toUserFacingMessage } from '../../utils/userFacingError'
+import { SkeletonProfile } from '../ui/Skeleton'
 
 export interface PdpaExportPreviewModalProps {
   open: boolean
@@ -137,9 +138,9 @@ export function PdpaExportPreviewModal({
 
         <div className="min-h-0 flex-1 overflow-hidden bg-surface-muted p-3">
           {isLoadingPreview ? (
-            <p className="px-2 py-8 text-center text-sm text-muted">
-              Loading export preview…
-            </p>
+            <div className="rounded-lg border border-border bg-surface p-4">
+              <SkeletonProfile label="Loading export preview" />
+            </div>
           ) : null}
           {previewUrl ? (
             <iframe

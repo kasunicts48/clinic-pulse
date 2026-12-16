@@ -6,6 +6,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
+import { FloatingList } from '../ui/FloatingList'
 import type { Patient, Vitals } from '../../types/clinic'
 import {
   FOLLOW_UP_DATE_ERROR,
@@ -223,7 +224,7 @@ export function ConsultationWorkspace({
 
   return (
     <section className="space-y-4" aria-label="Consultation workspace">
-      <header className="cp-card px-4 py-3">
+      <header className="cp-card cp-section-chrome">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -413,37 +414,36 @@ export function ConsultationWorkspace({
             autoComplete="off"
             placeholder="Type or pick a primary-care suggestion…"
           />
-          {isDiagnosisOpen && filteredSuggestions.length > 0 ? (
-            <ul
-              id={diagnosisListId}
-              role="listbox"
-              className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-border bg-surface shadow-lg"
-            >
-              {filteredSuggestions.map((suggestion, index) => (
-                <li
-                  key={suggestion}
-                  role="option"
-                  aria-selected={index === suggestionIndex}
+          <FloatingList
+            id={diagnosisListId}
+            anchorRef={diagnosisRef}
+            open={isDiagnosisOpen && filteredSuggestions.length > 0}
+            maxHeight={192}
+          >
+            {filteredSuggestions.map((suggestion, index) => (
+              <li
+                key={suggestion}
+                role="option"
+                aria-selected={index === suggestionIndex}
+              >
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={`block w-full px-3 py-2 text-left text-sm ${
+                    index === suggestionIndex
+                      ? 'bg-accent text-white dark:text-gray-950'
+                      : 'text-ink hover:bg-canvas'
+                  }`}
+                  onMouseDown={(event) => {
+                    event.preventDefault()
+                    applySuggestion(suggestion)
+                  }}
                 >
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    className={`block w-full px-3 py-2 text-left text-sm ${
-                      index === suggestionIndex
-                        ? 'bg-accent text-white dark:text-gray-950'
-                        : 'text-ink hover:bg-canvas'
-                    }`}
-                    onMouseDown={(event) => {
-                      event.preventDefault()
-                      applySuggestion(suggestion)
-                    }}
-                  >
-                    {suggestion}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+                  {suggestion}
+                </button>
+              </li>
+            ))}
+          </FloatingList>
         </div>
 
         <div>

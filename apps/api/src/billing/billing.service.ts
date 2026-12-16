@@ -715,7 +715,7 @@ export class BillingService {
     const brand = medicineName.trim().toLowerCase();
     const generic = (genericName ?? '').trim().toLowerCase();
     const items = await tx.inventoryItem.findMany({
-      where: { tenantId },
+      where: { tenantId, isActive: true },
       orderBy: [{ expiryDate: 'asc' }, { looseStockQuantity: 'desc' }],
     });
     return (

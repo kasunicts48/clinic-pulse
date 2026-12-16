@@ -210,7 +210,7 @@ export function AppSidebar({
 
   return (
     <aside
-      className={`cp-no-print relative sticky top-2 m-2 mb-2 flex h-[calc(100svh-1rem)] shrink-0 flex-col rounded-2xl border border-border bg-surface transition-[width] duration-300 ease-in-out ${
+      className={`cp-no-print relative sticky top-2 m-2 mb-2 flex h-[calc(100svh-1rem)] shrink-0 flex-col rounded-lg border border-border bg-surface transition-[width] duration-300 ease-in-out sm:m-2.5 sm:mb-2.5 ${
         collapsed ? 'w-[4.5rem]' : 'w-60'
       }`}
       style={{ boxShadow: 'var(--shadow-card)' }}

@@ -1,4 +1,5 @@
 import type { InventoryItem } from '../../types/clinic'
+import { SkeletonTable } from '../ui/Skeleton'
 import {
   formatLkr,
   formatPackLooseBreakdown,
@@ -10,7 +11,10 @@ import {
 export interface InventoryStockTableProps {
   items: InventoryItem[]
   isLoading?: boolean
+  isArchiveBusy?: boolean
   onEditItem: (item: InventoryItem) => void
+  onArchiveItem?: (item: InventoryItem) => void
+  onRestoreItem?: (item: InventoryItem) => void
 }
 
 function expiryFlagClass(level: ExpiryRiskLevel): string {
@@ -47,13 +51,16 @@ function Flag({
 export function InventoryStockTable({
   items,
   isLoading = false,
+  isArchiveBusy = false,
   onEditItem,
+  onArchiveItem,
+  onRestoreItem,
 }: InventoryStockTableProps) {
   if (isLoading) {
     return (
-      <p className="cp-card px-4 py-8 text-center text-sm text-muted">
-        Loading inventory…
-      </p>
+      <div className="cp-card">
+        <SkeletonTable rows={6} cols={6} label="Loading inventory" />
+      </div>
     )
   }
 
@@ -68,7 +75,7 @@ export function InventoryStockTable({
   return (
     <div className="cp-card overflow-x-auto">
       <table className="min-w-full text-left text-sm">
-        <thead className="sticky top-0 z-10 border-b border-border bg-surface-muted/80 text-[11px] tracking-wider text-muted uppercase backdrop-blur">
+        <thead className="sticky top-0 z-10 border-b border-border bg-surface-muted text-[11px] tracking-wider text-muted uppercase">
           <tr>
             <th className="whitespace-nowrap px-3 py-2.5 font-semibold">
               Medicine
@@ -121,6 +128,11 @@ export function InventoryStockTable({
                 <td className="max-w-[14rem] px-3 py-2.5">
                   <p className="truncate whitespace-nowrap font-semibold text-ink">
                     {item.brandName}
+                    {item.isActive === false ? (
+                      <span className="ml-2 text-[10px] font-medium text-muted">
+                        Archived
+                      </span>
+                    ) : null}
                   </p>
                   <p className="truncate whitespace-nowrap text-xs text-muted">
                     {item.genericName}
@@ -172,13 +184,36 @@ export function InventoryStockTable({
                   </div>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onEditItem(item)}
-                    className="cp-btn !min-h-8 !px-2.5 !py-1 text-xs"
-                  >
-                    Edit
-                  </button>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onEditItem(item)}
+                      className="cp-btn !min-h-8 !px-2.5 !py-1 text-xs"
+                      disabled={item.isActive === false}
+                    >
+                      Edit
+                    </button>
+                    {item.isActive !== false && onArchiveItem ? (
+                      <button
+                        type="button"
+                        onClick={() => onArchiveItem(item)}
+                        className="cp-btn-danger !min-h-8 !px-2.5 !py-1 text-xs"
+                        disabled={isArchiveBusy}
+                      >
+                        Archive
+                      </button>
+                    ) : null}
+                    {item.isActive === false && onRestoreItem ? (
+                      <button
+                        type="button"
+                        onClick={() => onRestoreItem(item)}
+                        className="cp-btn-primary !min-h-8 !px-2.5 !py-1 text-xs"
+                        disabled={isArchiveBusy}
+                      >
+                        Restore
+                      </button>
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             )

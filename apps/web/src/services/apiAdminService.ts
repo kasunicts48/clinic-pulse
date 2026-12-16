@@ -278,6 +278,18 @@ export async function deactivateDrugCatalogItem(
   )
 }
 
+export async function activateDrugCatalogItem(
+  id: string,
+): Promise<MasterDrugCatalogItem> {
+  return adminRequest<MasterDrugCatalogItem>(
+    `/admin/drug-catalog/${encodeURIComponent(id)}/activate`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  )
+}
+
 export async function importCatalogToTenant(
   tenantId: string,
   input: ImportCatalogInput,

@@ -28,6 +28,10 @@ import {
 } from '../utils/displayLabels'
 import { formatLkr } from '../utils/inventoryStock'
 import { notify } from '../utils/notify'
+import {
+  SkeletonCards,
+  SkeletonList,
+} from '../components/ui/Skeleton'
 import { toUserFacingMessage } from '../utils/userFacingError'
 
 const PERIODS: { id: ClinicSummaryPeriod; label: string }[] = [
@@ -121,7 +125,7 @@ export function ClinicSummaryPage() {
 
   return (
     <div className="cp-page">
-      <div className="cp-card flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="cp-card cp-card-pad flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-lg font-bold tracking-tight text-ink">
             {clinicQuery.data?.name ?? 'Clinic'}
@@ -162,7 +166,7 @@ export function ClinicSummaryPage() {
       </div>
 
       {summaryQuery.isLoading ? (
-        <p className="text-sm text-muted">Loading summary…</p>
+        <SkeletonCards count={4} label="Loading summary" />
       ) : null}
 
       {summary ? (
@@ -208,9 +212,9 @@ export function ClinicSummaryPage() {
           </div>
 
           <div className="grid items-start gap-4 xl:grid-cols-3">
-            <div className="space-y-3.5 self-start xl:col-span-2">
+            <div className="space-y-4 self-start xl:col-span-2">
               <section className="cp-card">
-                <div className="border-b border-border px-4 py-3">
+                <div className="border-b border-border cp-section-chrome">
                   <h2 className="cp-section-title">Top prescribed medicines</h2>
                   <p className="cp-section-sub">In-house items in this period</p>
                 </div>
@@ -223,7 +227,7 @@ export function ClinicSummaryPage() {
                     {summary.topMedicines.map((med, index) => (
                       <li
                         key={med.medicineName}
-                        className="flex items-center justify-between px-4 py-3 text-sm"
+                        className="flex items-center justify-between cp-section-chrome text-sm"
                       >
                         <span className="font-medium text-ink">
                           {index + 1}. {med.medicineName}
@@ -282,9 +286,9 @@ export function ClinicSummaryPage() {
                       Recent audit events
                     </h3>
                     {auditQuery.isLoading ? (
-                      <p className="mt-2 text-sm text-muted">
-                        Loading audit log…
-                      </p>
+                      <div className="mt-2">
+                        <SkeletonList rows={4} label="Loading audit log" />
+                      </div>
                     ) : (auditQuery.data?.length ?? 0) === 0 ? (
                       <p className="mt-2 text-sm text-muted">
                         No audit events yet for this clinic.
@@ -294,7 +298,7 @@ export function ClinicSummaryPage() {
                         {(auditQuery.data ?? []).map((entry) => (
                           <li
                             key={entry.id}
-                            className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink-secondary"
+                            className="cp-tile px-2.5 py-1.5 text-xs text-ink-secondary"
                           >
                             <span className="font-medium">
                               {auditActionLabel(entry.action)}
@@ -318,16 +322,16 @@ export function ClinicSummaryPage() {
                   </div>
                 </section>
               ) : (
-                <p className="cp-card px-3 py-2 text-xs text-muted">
+                <p className="cp-card cp-tile-pad text-xs text-muted">
                   Data export and audit review are available to clinic doctors /
                   owners only.
                 </p>
               )}
             </div>
 
-            <div className="space-y-3.5 self-start xl:col-span-1">
+            <div className="space-y-4 self-start xl:col-span-1">
               <section className="cp-card">
-                <div className="border-b border-border px-4 py-3">
+                <div className="border-b border-border cp-section-chrome">
                   <h2 className="cp-section-title">Low-stock alerts</h2>
                 </div>
                 {summary.lowStockAlerts.length === 0 ? (
@@ -337,7 +341,7 @@ export function ClinicSummaryPage() {
                 ) : (
                   <ul className="max-h-72 divide-y divide-border overflow-y-auto">
                     {summary.lowStockAlerts.map((alert) => (
-                      <li key={alert.id} className="px-4 py-3">
+                      <li key={alert.id} className="cp-section-chrome">
                         <p className="text-sm font-medium text-warning">
                           {alert.label}
                         </p>
@@ -349,7 +353,7 @@ export function ClinicSummaryPage() {
               </section>
 
               <section className="cp-card">
-                <div className="border-b border-border px-4 py-3">
+                <div className="border-b border-border cp-section-chrome">
                   <h2 className="cp-section-title">Expiring soon (≤90 days)</h2>
                 </div>
                 {summary.expiringSoonAlerts.length === 0 ? (
@@ -359,7 +363,7 @@ export function ClinicSummaryPage() {
                 ) : (
                   <ul className="max-h-56 divide-y divide-border overflow-y-auto">
                     {summary.expiringSoonAlerts.map((alert) => (
-                      <li key={alert.id} className="px-4 py-3">
+                      <li key={alert.id} className="cp-section-chrome">
                         <p className="text-sm font-medium text-danger">
                           {alert.label}
                         </p>

@@ -80,7 +80,7 @@ export function PatientSearchPanel({
 
   return (
     <section className="cp-card" aria-label="Patient search">
-      <div className="border-b border-border px-4 py-3">
+      <div className="border-b border-border cp-section-chrome">
         <label htmlFor={inputId} className="sr-only">
           Search patients by name, mobile, NIC, or clinic patient ID
         </label>
@@ -148,7 +148,7 @@ export function PatientSearchPanel({
 
         <ul className="divide-y divide-border">
           {results.map((patient) => (
-            <li key={patient.id} className="px-4 py-3">
+            <li key={patient.id} className="cp-section-chrome">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">

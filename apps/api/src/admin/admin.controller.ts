@@ -137,6 +137,11 @@ export class AdminController {
     return this.adminService.deactivateDrugCatalogItem(id);
   }
 
+  @Post('drug-catalog/:id/activate')
+  activateDrugCatalogItem(@Param('id') id: string) {
+    return this.adminService.activateDrugCatalogItem(id);
+  }
+
   @Post('tenants/:tenantId/import-catalog')
   importCatalogToTenant(
     @Param('tenantId') tenantId: string,

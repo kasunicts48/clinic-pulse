@@ -354,6 +354,8 @@ model Patient {
   address           String
   allergies         String[]  @default([])
   chronicConditions String[]  @default([]) @map("chronic_conditions")
+  /// Soft-archive: inactive patients are hidden from default directory/search.
+  isActive          Boolean   @default(true) @map("is_active")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
@@ -367,6 +369,7 @@ model Patient {
   @@index([tenantId, fullName])
   @@index([tenantId, phone])
   @@index([tenantId, nic])
+  @@index([tenantId, isActive])
   @@map("patients")
 }
 
@@ -501,6 +504,8 @@ model InventoryItem {
   reorderLevelLoose    Int           @default(0) @map("reorder_level_loose")
   unitCostPerLoose     Decimal       @map("unit_cost_per_loose") @db.Decimal(12, 2)
   sellingPricePerLoose Decimal       @map("selling_price_per_loose") @db.Decimal(12, 2)
+  /// Soft-archive: inactive batches are hidden from default list/dispense match.
+  isActive             Boolean       @default(true) @map("is_active")
   createdAt            DateTime      @default(now()) @map("created_at")
   updatedAt            DateTime      @updatedAt @map("updated_at")
 
@@ -511,6 +516,7 @@ model InventoryItem {
   @@index([tenantId, genericName])
   @@index([tenantId, expiryDate])
   @@index([tenantId, looseStockQuantity])
+  @@index([tenantId, isActive])
   @@map("inventory_items")
 }
 
@@ -581,6 +587,8 @@ model Bill {
 enum AuditAction {
   VIEW_PATIENT
   UPDATE_PATIENT
+  DEACTIVATE_PATIENT
+  ACTIVATE_PATIENT
   CREATE_PRESCRIPTION
   STOCK_ADJUSTMENT
   SUBSTITUTION
@@ -588,6 +596,8 @@ enum AuditAction {
   CREATE_STAFF
   DEACTIVATE_STAFF
   ACTIVATE_STAFF
+  DEACTIVATE_INVENTORY
+  ACTIVATE_INVENTORY
 }
 
 model AuditLog {

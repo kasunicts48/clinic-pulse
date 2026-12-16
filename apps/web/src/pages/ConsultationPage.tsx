@@ -15,6 +15,7 @@ import { RepeatPrescriptionChooser } from '../components/consultation/RepeatPres
 import { SaveQuickPrescriptionModal } from '../components/consultation/SaveQuickPrescriptionModal'
 import { ClinicalPrintModal } from '../components/print/ClinicalPrintModal'
 import { PatientHistoryDrawer } from '../components/queue/PatientHistoryDrawer'
+import { SkeletonProfile } from '../components/ui/Skeleton'
 import { useConfirm } from '../hooks/useConfirm'
 import { useRolePreview } from '../hooks/useRolePreview'
 import { getActiveTenantId } from '../services/authService'
@@ -463,7 +464,7 @@ export function ConsultationPage({
   return (
     <div className="cp-page max-w-5xl">
       {postFinalizeQueueEntryId ? (
-        <div className="cp-card flex flex-wrap items-center gap-2.5 border-emerald-200 bg-success-soft p-3 sm:p-3.5 dark:border-emerald-800">
+        <div className="cp-card cp-card-pad flex flex-wrap items-center gap-2.5 border-emerald-200 bg-success-soft dark:border-emerald-800">
           <p className="min-w-0 flex-1 text-sm font-semibold text-success">
             Sent to dispensing
           </p>
@@ -491,7 +492,7 @@ export function ConsultationPage({
         </div>
       ) : null}
 
-      <div className="cp-card flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-3.5">
+      <div className="cp-card cp-card-pad flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {selectableConsultationEntries.length > 0 ? (
             <div className="flex items-center gap-2 text-sm text-muted">
@@ -543,9 +544,11 @@ export function ConsultationPage({
         </div>
       </div>
 
-      <div className="space-y-3.5">
+      <div className="space-y-4">
         {queueQuery.isLoading ? (
-          <p className="text-sm text-muted">Loading active patient…</p>
+          <div className="cp-card cp-card-pad">
+            <SkeletonProfile label="Loading active patient" />
+          </div>
         ) : null}
 
         {!queueQuery.isLoading && !activeEntry ? (
@@ -568,7 +571,7 @@ export function ConsultationPage({
         ) : null}
 
         {activeEntry ? (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             <ConsultationWorkspace
               patient={activeEntry.patient}
               vitals={activeEntry.vitals}
@@ -641,7 +644,7 @@ export function ConsultationPage({
               acknowledged={safetyAcknowledged}
               onAcknowledgedChange={setSafetyAcknowledged}
             />
-            <div className="cp-card flex flex-wrap items-center justify-end gap-2.5 p-3 sm:p-3.5">
+            <div className="cp-card cp-card-pad flex flex-wrap items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={!clinicQuery.data}
