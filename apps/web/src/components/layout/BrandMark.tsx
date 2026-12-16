@@ -7,10 +7,10 @@ export interface BrandMarkProps {
   title?: string
 }
 
-/** Transparent-background brand art (black plate removed). */
+/** Brand art from public/clinicpulse-*.png (favicon uses the mark). */
 const SRC: Record<BrandMarkVariant, string> = {
-  icon: '/brand/clinicpulse-icon-clear.png?v=2',
-  logo: '/brand/clinicpulse-logo-clear.png?v=2',
+  icon: '/clinicpulse-mark.png',
+  logo: '/clinicpulse-logo.png',
 }
 
 export function BrandMark({
